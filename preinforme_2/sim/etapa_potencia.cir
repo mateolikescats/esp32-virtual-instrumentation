@@ -1,0 +1,22 @@
+* Fig. 1 de la guia: PWM -> Rb -> TIP120 -> R_H (22 ohm, 3 W) -> V2
+.include TIP120.lib
+.param A=5 f=15 D=0.5 V2v=8
+.param Tper=if(D>=1,100,1/f)
+.param Ton=if(D>=1,99,D/f)
+.step param D list 0.1 0.3 0.5 0.7 1
+Vpwm pwm 0 PULSE(0 {A} 0 1u 1u {Ton} {Tper})
+Rb pwm b 1k
+XQ1 c b 0 TIP120
+RH v2 c 22
+V2 v2 0 {V2v}
+.tran 0 {7/f} 0 20u uic
+.meas tran IC_avg AVG I(RH) FROM {2/f} TO {6/f}
+.meas tran IE_avg AVG (I(RH)+I(Rb)) FROM {2/f} TO {6/f}
+.meas tran IB_avg AVG I(Rb) FROM {2/f} TO {6/f}
+.meas tran PR_avg AVG (I(RH)*I(RH)*22) FROM {2/f} TO {6/f}
+.meas tran PQ_avg AVG (V(c)*I(RH)+V(b)*I(Rb)) FROM {2/f} TO {6/f}
+.meas tran VR_avg AVG (V(v2)-V(c)) FROM {2/f} TO {6/f}
+.meas tran IC_max MAX I(RH) FROM {2/f} TO {6/f}
+.meas tran VCE_on MIN V(c) FROM {2/f} TO {6/f}
+.meas tran IB_max MAX I(Rb) FROM {2/f} TO {6/f}
+.end

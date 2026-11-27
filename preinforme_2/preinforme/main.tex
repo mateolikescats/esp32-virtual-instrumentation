@@ -1,0 +1,171 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{setspace}
+\usepackage[labelsep=colon, justification=centering]{caption}
+ \geometry{
+ a4paper,
+ total={170mm,257mm},
+ left=20mm,
+ top=20mm,
+ }
+\usepackage{verbatim}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{gensymb}
+\usepackage{verbatim} % env for block comment 
+\usepackage{ragged2e} % para usar flusleft
+\usepackage[brazilian]{babel}
+\usepackage{minted}
+\usemintedstyle{tango}
+\usepackage{amsfonts}
+\usepackage[spanish]{babel}
+\begin{document}
+
+\begin{center}
+\thispagestyle{empty}
+\onehalfspacing 
+\begin{center} 
+\includegraphics[scale=0.6]{logo unal.png} 
+\end{center}
+
+\vspace{2cm}
+{\huge Control PID de temperatura y
+velocidad}\\
+\vspace{2cm} % MUDAR ESTE VALOR PARA ALINHAR APÓS MUDAR A DESCRIÇÃO DA TAREFA
+
+\noindent\rule{8cm}{0.4pt}
+\vspace{10mm}
+
+{\Large Anteproyecto entrega final}\\
+\vspace{5mm}
+% DESCRIÇÃO DA TAREFA
+\centering
+{Contenido }\\
+1 - Resumen.\\
+2 - Objetivos\\
+3 - Marco teorico.\\
+4 - Procedimiento.\\
+5 - Simulaciones.\\
+\vspace{5mm}
+\raggedrigh
+\noindent\rule{5cm}{0.4pt}\\
+\vspace{1cm} % MUDAR ESTE VALOR PARA ALINHAR APÓS MUDAR A DESCRIÇÃO DA TAREFA
+
+{\large Prof. Rodrigo Acuna Herrera}\\
+Tutor: Manuel Alejandro Pareja Vargas\\
+Alunos: Mateo Quiceno Zapata\\
+Viena Catalina Cortecero\\
+Matrícula: 2026-2 %\hline
+\end{center}
+
+\newpage
+\begin{abstract}
+Presentamos mediante este preinforme el diseño previo de dos sistemas de lazo cerrado usando controladores PID, en el cual para el primer sistema se regula la temperatura en una resistencia de potencia en un rango de 30 °C a 35 °C, esto lo haremos mediante el uso del sensor LM35 ademas del uso del transistor TIP122 Darlington en una etapa de potencia. Para el segundo sistema se controlará la velocidad angular de un motorreductor con encoder el cual sera accionado por el  driver DRV8833. Dichos sistemas a controlar se encontrarán en una interaz desarrollada python permitiendo selecionar de entre ellos ademas de la modificacion y visualización de las variales $K_p$, $K_i$ y $K_d$.
+\end{abstract}
+\section{Funcionamiento del sensor de temperatura}
+En el presente informe se explicara el principrio fisico del funcionamiento del el termistor (particularmente el tipo NTC) y el circuito integrado LM35. 
+El termistor NTC, es un dispositivo semiconductor en el cual la variacion de la resistencia modifica de una forma significativa la temperatura, esto debido al incremento en los  portadores de carga en el material semiconductor, lo que provoca una disminución de la resistencia eléctrica . Este comportamiento es altamente no lineal y sigue una relación exponencial con la temperatura.
+\begin{figure}[h]
+    \centering
+    \includegraphics[scale=0.6]{figura 1 preinforme 2.png}
+    \caption{Figura 1: Resistencia del termistor en función de la temperatura.}
+    \label{fig:termistor}
+\end{figure}
+% 
+Dicho comportamiento de dependencia es modelado por la ecuación  fenomenológica de Steinhart–Hart: 
+\begin{equation}
+    \frac{1}{T} = A + B\ln(R_T) + C[\ln(R_T)]^3
+    \label{eq:termistor}
+\end{equation}
+T es la temperatura absolta en kelvin,$R_t$ es  es la resistencia instant´anea medida en ohmios (Ω) y A, B y C corresponden a coeficientes medidos empiricamte que corresponde a compoentes especificas del sensor calirado en 3 puntos.
+
+Por la forma del funcionanmiento de los microcontroladores los cuales no miden resistencia, este se usa con una etapada de aconsicionamiendo con un divisor de tension un voltaje de referencia $V_{cc}$ y una resistencia de referencia $R_{ref}$ lo que permite que el microcontrolador detecte cambios de potencial:
+
+\begin{equation}
+    R_T = R_{\mathrm{ref}} \cdot \left( \frac{V_{\mathrm{cc}} - V_{\mathrm{out}}}{V_{\mathrm{out}}} \right)
+    \label{eq:rt}
+\end{equation}
+\vspace{5mm}
+El valor de $R_t$ es calculado de forma numerica apartir del $V_{cc}$, y con ese valor de resistencia se optiene la temperatura gracias a la ecuacion de Steinhart–Hart.
+
+Entre las ventajas de este tipo de sensores se encuentra que son de ajo costo, presentan un alta sensibilidad por su respuesta no lineal, son muy compactos logrando baja inercia termica y presentan una durailidadmecanica prolongada, sin embargo entre las desventajas estanla baja precisión y también sufren de autocalentamiento, generalmente a temperaturas más altas donde su resistencia es menor, ademas de presentar un procesamiento matematico extenso.
+
+\vspace{5mm}
+
+Por otro lado tenemos el circuito integrado LM35,  es un circuito integrado de precisión cuya operación se basa en la dependencia de la tensión de unión de un transistor bipolar (Union p-n) con la temperatura, usando el principio de la referencia de brecha de banda en esta el voltaje base-emisor $V_{be}$ presenta una variación inversa a de la temperatira cuando es polarizado en corriente constante, la tasa de variación de $V_{be}$ es aproximadamente de -2mV $°C^{-1}$ . El diseño interno del circuito acondiciona esta característica física para producir una salida de voltaje que es linealmente proporcional a la temperatura en grados Celsius, sin necesidad de calibración externa. 
+\vspace{5mm}
+A diferencia del termistor, el LM35 entrega directamente una señal de voltaje analógica. La relación es directa y calibrada: el voltaje de salida es proporcional a la temperatura con un factor de escala de 10 mV/°C. Esto significa que a 25 °C, el sensor entrega 250 mV, y a 100 °C, entrega 1000 mV (1 V) .
+La converción de la tensión en temperatura es descrita por la escuación: 
+\begin{equation}
+    T\ [^\circ\mathrm{C}] = \frac{V_{\mathrm{out}}\ [\mathrm{mV}]}{10\ \mathrm{mV}/^\circ\mathrm{C}}
+    \label{eq:temperatura}
+\end{equation}
+Las ventajas que presenta el LM35 es la linealidad intriseca al funcionamiento del sensor eliminando la necesidad de circuitos analogicos externos de linealización, además de venir calibrado de fabrica sin necesidad de intervención por parte del usuario para calibración y por su consumo de corriente es de aproximadamente 60µA, minimizando la disipación termica no sufre de auto-calentameniento, las limitaciones que este presenta son susebtibilidad al ruido electromagnetico debido a las bajas tensiones con las que se opera, otra limitación que presenta es para el rango negativo donde requiere una polarización dual con una resistencia de descarga conectada a una fuente de
+voltaje negativo.
+\section{Funcionamiento de la etapa de potencia para el control de temperatura}
+Se  describe el funcionamiento del transistor Darlington TIP122 configurado como interruptor electrónico para gobernar la corriente que circula por una resistencia de potencia. Se abordan su principio de operación, el circuito de control requerido, las pérdidas asociadas y las consideraciones térmicas necesarias para su operación segura.
+Esta etapa busca aislar y amplicar una señal debil proveniente del microcontrolador y sumistrar la alta corriente requerida por la resistencia de potencia, en busquedad de maximizar la eficiencia se opera fuera de la region lineal, en cambio se usa como un interruptor electronico que conmuta mediante  Modulación por Ancho de Pulso (PWM) esto permite que se alterne entre el estado de corte donde la corriente es nula y la saturación. 
+
+\vspace{5mm}
+
+El transistor bipolar de potencia TIP122 que integra internamente dos transistores NPN en configuración Darlington. En esta estructura, el emisor del primer transistor se conecta a la base del segundo, y ambos colectores se unen internamente formando un colector común. El principio de funcionamiento se basa
+en la inyección de portadores minoritarios a través de uniones p-n. Al ser un dispositivo controlado porcorriente, una pequeña corriente de base (IB) en el primer transistor habilita el flujo de una corriente
+mucho mayor entre el colector y el emisor del conjunto. El resultado es una ganancia de corriente extremadamente alta: el TIP122 presenta una ganancia típica de corriente continua (hFE) de aproximadamente 1000 a 2500, esto permite manejar corrientes hasta de 5 A con corrientes base desde los miliamperios lo cual esta en el dominio de un microcontrolador.
+
+\vspace{5mm}
+
+La principal limitación fisica que presenta este diseño es que en estado de saturación profunda, la tensión colector-emisor del conjunto ($V_{CE,sat}$) nunca puede ser inferior a la suma del voltaje base-emisor del segundo transistor más el voltaje de saturación del primero. Esto resulta en una caıda tipica de $V_{CE}$,sat ≈ 1,5 V a 2,0 V.
+Al multiplicar esta caida de tensión por la corriente de carga se genera una disipación de
+potencia térmica significativa en el encapsulado del semiconductor la cual es promediada dependiendo del ciclo de trabajo D de la señal  PWM:
+\begin{equation}
+    P_{\mathrm{TIP}} = V_{CE,sat} \cdot I_C \cdot D
+    \label{eq:ptip}
+\end{equation}
+Entre las ventajas de este transistor de potencia tenemos la alta ganancia de corriente y facilidad de polarizar directamente usando el microcontrolador y como se menciono entre sus limitaciones se encuentra la disipación d epoetencia en conduccion por lo que es necesario un disipador de calor.
+
+\section{Simulación del circuito de control de temperatura}
+\vspace{10 mm}
+\section{Funcionamiento del motor DC con encoder}
+Se usará un motorreductor de CC con encoder (modelo 25GA370), que integra tres funciones en un solo dispositivo: la conversión de energía eléctrica en movimiento, la reducción de velocidad mediante engranajes y la retroalimentación de posición/velocidad mediante un encoder.
+Este funciona en base al principio fisico de la ley de Lorentz la cual establece que un conductor por el que circula una corriente eléctrica, inmerso en un campo magnético, experimenta una fuerza perpendicular tanto al campo magnético como a la dirección de la corriente. con expresión vectorial:
+\begin{equation}
+    \vec{F} = I \cdot (\vec{L} \times \vec{B})
+    \label{eq:fuerza}
+\end{equation}
+En donde F es la fuerza ejercida sobre el conductor (en Newtons).  I seria la Intensidad de corriente que circula por el bobinado del rotor. L el vector longitud del conductor (el cable de cobre del bobinado) y B el vector del campo magnético generado por los imanes permanentes del estato.
+En el interior del motor (tipo 370 de la imagen), los imanes permanentes generan un campo magnético fijo (B). Cuando se aplican los 12 V, la corriente (I) fluye a través de las espiras del rotor. La interacción entre esa corriente y el campo magnético produce una fuerza (F) tangencial sobre cada lado de la espira, generando un par motor que hace girar el eje.
+
+La velocidad angular en estado estacionario ω es proporcional a la tensión efectiva aplicada en los terminales del motor, y se modela restando la caída de tensión resistiva de la armadura:
+\vspace{5 mm}
+\begin{equation}
+    \omega \approx \frac{V_{\mathrm{motor}} - I_{\mathrm{a}} R_{\mathrm{a}}}{K_e}
+    \label{eq:omega}
+\end{equation}
+
+\vspace{5 mm}
+
+En donde $I_a$ Es la corriente que circula por la armadura (el rotor). Depende directamente del torque o carga mecánica a la que se someta el motor. A mayor carga, mayor corriente. $R_a$ que es la resistencia eléctrica del bobinado del rotor (medida en ohmios) y $K_e$  Es la constante de fuerza contraelectromotriz. Es un valor propio de cada motor que depende de su construcción física (número de vueltas de cable, fuerza de los imanes, etc.). Se mide en Voltios por cada radián por segundo (V·s/rad)
+
+\vspace{5 mm}
+
+En aplicaciones de robótica o tracción, los motores de CC convencionales tienden a girar a revoluciones muy elevadas pero con un par motor (torque) insuficiente. Para solucionar esto, el sistema incorpora una caja reductora (un tren de engranajes) que aplica una relación de transmisión 
+N. Esta relación mecánica tiene un doble efecto: incrementa el torque disponible en el eje de salida y reduce la velocidad angular en la misma proporción 
+N.
+\vspace{5 mm}
+
+Para implementar un control preciso, el dispositivo incluye un encoder magnético de cuadratura montado en el eje trasero del motor, antes de la reducción. Su principio de operación se basa en el efecto Hall. El sistema consta de un disco magnético con múltiples polos (Norte/Sur) que gira junto con el eje. Frente a este disco se sitúan sensores de efecto Hall desfasados físicamente. A medida que el disco rota, los sensores detectan las variaciones del flujo magnético y las transforman en dos señales digitales (Canal A y Canal B) con un desfase eléctrico de 90° (señales en cuadratura). Apartir de las señales se optiene la información de velocidad determinando la frecuencia de los pulsos en uno de los canales y sentido de giro  analizando qué canal se adelanta al otro (el desfase relativo entre A y B).
+
+\vspace{5 mm}
+
+Finalmente, para calcular la velocidad del eje de salida (ya reducido) en revoluciones por minuto (RPM), se realiza un conteo numérico de los pulsos durante un intervalo de tiempo  Δt Para ello, se considera el parámetro N pulsos/vuelta, el cual engloba tanto la resolución del encoder como la relación de reducción 
+N y los flancos de la señal en cuadratura. La ecuación aplicada es:
+
+\begin{equation}
+    \mathrm{RPM} = \frac{N_{\mathrm{pulsos}}}{N_{\mathrm{pulsos/vuelta}}} \cdot \frac{60}{\Delta t}
+    \label{eq:rpm}
+\end{equation}
+
+\section{Funcionamiento del driver DRV8833}
+
+\end{document}

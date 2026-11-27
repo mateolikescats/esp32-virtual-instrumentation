@@ -1,0 +1,9 @@
+* Verificacion del modelo TIP120 contra la Fig. 11 de la hoja de datos (Ic/Ib = 250, 25 C)
+.include TIP120.lib
+.temp 25
+V1 s 0 1
+Bc 0 c I=V(s)
+Bb 0 b I=V(s)/250
+XQ c b 0 TIP120
+.dc V1 0.1 8 0.01
+.end

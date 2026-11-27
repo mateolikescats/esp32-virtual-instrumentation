@@ -1,0 +1,676 @@
+\documentclass[11pt,letterpaper]{article}
+
+% ===========================================================================
+% Paquetes
+% ===========================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm, headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={.}, per-mode=symbol}
+\DeclareSIUnit{\ohm}{\ensuremath{\Omega}}
+\DeclareSIPrefix{\micro}{\ensuremath{\mu}}{-6}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{circuitikz}
+\usetikzlibrary{calc,arrows.meta}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+% ===========================================================================
+% Plantilla: colores institucionales, títulos, encabezados y leyendas
+% ===========================================================================
+\definecolor{verdeunal}{HTML}{4A7729}
+\definecolor{verdeclaro}{HTML}{94B43B}
+\definecolor{grisunal}{HTML}{4D5156}
+\definecolor{rojounal}{HTML}{A61C2F}
+
+\hypersetup{colorlinks=true, linkcolor=verdeunal, citecolor=verdeunal, urlcolor=verdeunal,
+  pdftitle={Preinforme Práctica 1: Foto-detección}, pdfauthor={Mateo Quiceno, Viena Cortecero}}
+
+\titleformat{\section}{\Large\bfseries\color{verdeunal}}{\thesection}{0.7em}{}[{\color{verdeclaro}\titlerule[1pt]}]
+\titleformat{\subsection}{\large\bfseries\color{grisunal}}{\thesubsection}{0.7em}{}
+\titlespacing*{\section}{0pt}{16pt}{8pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{grisunal}Instrumentación Virtual}
+\fancyhead[R]{\small\color{grisunal}Preinforme -- Práctica 1: Foto-detección}
+\fancyfoot[C]{\small\color{grisunal}\thepage}
+\renewcommand{\headrule}{{\color{verdeclaro}\hrule height 0.8pt}}
+
+\captionsetup{font=small, labelfont={bf,color=verdeunal}}
+\setlist{itemsep=2pt, topsep=4pt}
+\renewcommand{\arraystretch}{1.15}
+\newcommand{\encabezado}{\rowcolor{verdeunal!15}}
+
+\newtcolorbox{resumenbox}[1]{colback=verdeunal!5, colframe=verdeunal, fonttitle=\bfseries,
+  title=#1, arc=2pt, boxrule=0.8pt, left=6pt, right=6pt}
+
+\graphicspath{{figuras/}}
+\setlength{\emergencystretch}{3em}
+\newcommand{\unitS}{\ensuremath{\mathrm{mA/(mW\,cm^{-2})}}}
+
+% ===========================================================================
+\begin{document}
+
+% ---------------------------------------------------------------------------
+% Portada
+% ---------------------------------------------------------------------------
+\begin{titlepage}
+\centering
+\includegraphics[width=3.4cm]{escudo_unal.png}\par\vspace{0.6cm}
+{\Large\bfseries\color{grisunal} Universidad Nacional de Colombia\par}
+\vspace{0.15cm}
+{\large\color{grisunal} Facultad de Ciencias -- Departamento de Física\par}
+\vspace{1.2cm}
+{\color{verdeclaro}\rule{\linewidth}{1.2pt}}\par\vspace{0.4cm}
+{\large\scshape\color{verdeunal} Instrumentación Virtual\par}
+\vspace{0.3cm}
+{\huge\bfseries Preinforme -- Práctica 1\par}
+\vspace{0.2cm}
+{\LARGE Foto-detección con LED infrarrojo y fototransistor\par}
+\vspace{0.4cm}
+{\color{verdeclaro}\rule{\linewidth}{1.2pt}}\par
+\vspace{1.2cm}
+{\Large Mateo Quiceno \qquad Viena Cortecero\par}
+\vspace{0.4cm}
+{\large Septiembre de 2026\par}
+\vfill
+\begin{resumenbox}{Resumen}
+\small
+Se presenta el diseño previo de un enlace óptico en el infrarrojo (IR) para transmitir una señal modulada en amplitud (AM) con portadora de \SI{1}{kHz} y mensaje de \SI{70}{Hz}. La señal AM la genera el DAC de un ESP32 (módulo ESP32-WROOM-32U), y un transistor 2N3904 la convierte en corriente para un LED IR de \SI{5}{mm} (\SI{940}{nm}). La luz recorre $d\approx\SI{3}{cm}$ en el aire hasta un fototransistor LTR-3208E, y un circuito con el amplificador operacional LM358P acondiciona su salida para el ADC del mismo ESP32. El punto de operación ($I_F=\SI{10}{mA}\pm\SI{4}{mA}$, irradiancia de \SIrange{0.69}{1.58}{mW/cm^2}) mantiene el fototransistor en su región lineal. Todo el enlace se simuló en LTspice, y los valores calculados difieren de los simulados en menos del \SI{6}{\percent}.
+\end{resumenbox}
+\end{titlepage}
+
+% ===========================================================================
+\section{Teoría de ondas electromagnéticas}
+% ===========================================================================
+En el vacío, sin cargas ni corrientes, las ecuaciones de Maxwell son~\cite{griffiths}
+\begin{align}
+\nabla\cdot\mathbf{E} &= 0, & \nabla\cdot\mathbf{B} &= 0,\\
+\nabla\times\mathbf{E} &= -\frac{\partial\mathbf{B}}{\partial t}, &
+\nabla\times\mathbf{B} &= \mu_0\varepsilon_0\frac{\partial\mathbf{E}}{\partial t}.
+\end{align}
+Si se toma el rotacional de las leyes de Faraday y Ampère--Maxwell y se usa $\nabla\times(\nabla\times\mathbf{A})=\nabla(\nabla\cdot\mathbf{A})-\nabla^2\mathbf{A}$, se obtiene la ecuación de onda para cada campo:
+\begin{equation}
+\nabla^2\mathbf{E}=\mu_0\varepsilon_0\frac{\partial^2\mathbf{E}}{\partial t^2},\qquad
+\nabla^2\mathbf{B}=\mu_0\varepsilon_0\frac{\partial^2\mathbf{B}}{\partial t^2},
+\end{equation}
+cuya velocidad de propagación es $c=1/\sqrt{\mu_0\varepsilon_0}\approx\SI{2.998e8}{m/s}$. La solución elemental es la onda plana monocromática
+\begin{equation}
+\mathbf{E}(\mathbf{r},t)=E_0\cos(\mathbf{k}\cdot\mathbf{r}-\omega t+\phi)\,\hat{\mathbf{n}},\qquad
+\mathbf{B}=\frac{1}{c}\,\hat{\mathbf{k}}\times\mathbf{E},
+\end{equation}
+con $\omega=ck$ y $\lambda=2\pi/k$. Los campos $\mathbf{E}$ y $\mathbf{B}$ son perpendiculares entre sí y a la dirección de propagación (onda transversal), y $|\mathbf{B}|=|\mathbf{E}|/c$. La onda transporta energía; el flujo de energía lo da el vector de Poynting $\mathbf{S}=\frac{1}{\mu_0}\mathbf{E}\times\mathbf{B}$, y la intensidad promedio es
+\begin{equation}
+I=\langle S\rangle=\tfrac{1}{2}c\,\varepsilon_0E_0^2 .
+\end{equation}
+Los fotodetectores responden a esta intensidad (potencia óptica por unidad de área, que en radiometría se llama \emph{irradiancia} $E_e$ y se da en \si{mW/cm^2}), no al campo instantáneo: a \SI{940}{nm} el campo oscila a $\nu=c/\lambda\approx\SI{3.2e14}{Hz}$ y ningún dispositivo electrónico puede seguirlo. Por eso la información se codifica \emph{modulando la intensidad} de la luz emitida.
+
+\paragraph{Espectro e infrarrojo.} El espectro electromagnético va desde las ondas de radio hasta los rayos gamma. El infrarrojo cercano (NIR) ocupa aproximadamente de \SI{0.75}{\micro m} a \SI{1.4}{\micro m}, justo por encima del visible (\SIrange{380}{750}{nm})~\cite{hecht}. El LED usado emite alrededor de $\lambda_p\approx\SI{940}{nm}$~\cite{ir333a}.
+
+\paragraph{Naturaleza corpuscular.} Para la emisión y la detección conviene pensar la luz como fotones de energía
+\begin{equation}
+E_\gamma=h\nu=\frac{hc}{\lambda}\;\Rightarrow\;E_\gamma(\SI{940}{nm})\approx\frac{\SI{1240}{eV.nm}}{\SI{940}{nm}}\approx\SI{1.32}{eV}.
+\end{equation}
+Un fotón se absorbe en un semiconductor si $E_\gamma>E_g$. El silicio ($E_g=\SI{1.12}{eV}$, longitud de onda de corte $hc/E_g\approx\SI{1.1}{\micro m}$) absorbe entonces la radiación de \SI{940}{nm}, y por eso el fototransistor de Si es adecuado para el LED IR~\cite{saleh}.
+
+\paragraph{Propagación en el aire: ley del inverso del cuadrado.} Una fuente pequeña que emite una intensidad radiante $I_e$ (en \si{mW/sr}) produce, a una distancia $d$ sobre su eje, una irradiancia
+\begin{equation}
+E_e=\frac{I_e\cos\theta}{d^2}\;\xrightarrow{\ \theta=0\ }\;\frac{I_e}{d^2},
+\label{eq:inverso}
+\end{equation}
+porque la misma potencia se reparte sobre una esfera cuya área crece como $d^2$. Esta aproximación vale cuando $d$ es bastante mayor que el tamaño de la fuente (aquí, $d\gg\SI{5}{mm}$) y el emisor y el receptor están alineados ($\theta\approx0$).
+
+% ===========================================================================
+\section{Teoría de la modulación y demodulación AM}
+% ===========================================================================
+\subsection{Modulación AM de doble banda lateral con portadora}
+En la modulación de amplitud, la amplitud de una portadora de alta frecuencia $f_c$ varía de forma proporcional a un mensaje $m(t)$ de baja frecuencia~\cite{haykin,lathi}:
+\begin{equation}
+s(t)=A_c\left[1+k_a\,m(t)\right]\cos(2\pi f_c t).
+\label{eq:am}
+\end{equation}
+Para un mensaje tonal $m(t)=A_m\cos(2\pi f_m t)$ se define el \emph{índice de modulación} $\mu=k_aA_m$:
+\begin{equation}
+s(t)=A_c\left[1+\mu\cos(2\pi f_m t)\right]\cos(2\pi f_c t).
+\end{equation}
+La envolvente $a(t)=A_c[1+\mu\cos(2\pi f_m t)]$ contiene el mensaje. Si $\mu\le 1$ la envolvente nunca se hace negativa y se recupera sin distorsión. Si $\mu>1$ hay \emph{sobremodulación}: la envolvente cruza por cero, la fase de la portadora se invierte y el mensaje ya no se puede recuperar a partir de la envolvente. El índice se puede medir en el osciloscopio con los valores máximo y mínimo de la envolvente:
+\begin{equation}
+\mu=\frac{A_{\max}-A_{\min}}{A_{\max}+A_{\min}} .
+\label{eq:mu}
+\end{equation}
+
+\paragraph{Espectro.} Con la identidad $\cos a\cos b=\tfrac12[\cos(a-b)+\cos(a+b)]$:
+\begin{equation}
+s(t)=A_c\cos(2\pi f_c t)+\frac{\mu A_c}{2}\cos\!\big(2\pi(f_c-f_m)t\big)+\frac{\mu A_c}{2}\cos\!\big(2\pi(f_c+f_m)t\big),
+\end{equation}
+es decir, el espectro tiene \textbf{tres componentes}: la portadora en $f_c$ y dos bandas laterales en $f_c\pm f_m$, cada una con amplitud relativa $\mu/2$. Con los valores de esta práctica ($f_c=\SI{1}{kHz}$, $f_m=\SI{70}{Hz}$) las tres frecuencias son \SIlist{930;1000;1070}{Hz}, que son las que deben verse en la transformada de Fourier (punto 5 del procedimiento). El ancho de banda es $B=2f_m=\SI{140}{Hz}$.
+
+\paragraph{Nivel DC para el emisor.} El LED solo emite con corriente directa positiva, así que se suma un nivel DC a la señal AM:
+\begin{equation}
+v_{DAC}(t)=V_{DC}+A_c\left[1+\mu\cos(2\pi f_m t)\right]\sin(2\pi f_c t),
+\label{eq:vdac}
+\end{equation}
+con $V_{DC}=\SI{1.65}{V}$ (mitad del rango del DAC), $A_c=\SI{0.4}{V}$ y $\mu=0.5$, de modo que $v_{DAC}\in[\SI{1.05}{V},\SI{2.25}{V}]$. El DAC del ESP32 es de 8 bits ($\Delta=\SI{3.3}{V}/255\approx\SI{12.9}{mV}$), así que la señal usa $\approx93$ códigos. Con una tasa de actualización de \SI{20}{kS/s} hay 20 muestras por período de portadora.
+
+\subsection{Demodulación AM por transformada de Hilbert}
+Demodular es recuperar $m(t)$ a partir de $s(t)$. En esta práctica la demodulación se hace de forma digital en Python, con la \emph{envolvente de la señal analítica} (transformada de Hilbert)~\cite{haykin,lathi}.
+
+La transformada de Hilbert $\mathcal{H}$ desfasa \SI{-90}{\degree} todas las componentes de frecuencia positiva de una señal (y \SI{+90}{\degree} las negativas), es decir, convierte cosenos en senos: $\mathcal{H}\{\cos\omega t\}=\sin\omega t$. Con ella se construye la \emph{señal analítica}
+\begin{equation}
+z(t)=s(t)+j\,\mathcal{H}\{s(t)\}.
+\end{equation}
+Para una señal AM $s(t)=a(t)\cos(\omega_c t)$ cuya envolvente $a(t)$ solo tiene frecuencias menores que $f_c$ (aquí $f_m=\SI{70}{Hz}\ll f_c=\SI{1}{kHz}$), se cumple $\mathcal{H}\{s(t)\}=a(t)\sin(\omega_c t)$. Entonces
+\begin{equation}
+z(t)=a(t)\left[\cos\omega_c t+j\sin\omega_c t\right]=a(t)\,e^{j\omega_c t}
+\quad\Longrightarrow\quad |z(t)|=a(t)=A_c\left[1+\mu\cos\omega_m t\right].
+\end{equation}
+Es decir, el módulo de la señal analítica es exactamente la envolvente, sin necesidad de conocer la fase de la portadora ni de usar un diodo.
+
+\paragraph{Procedimiento en Python.} Con las muestras $v[n]$ adquiridas por el ADC:
+\begin{enumerate}
+\item Restar el nivel DC (\SI{1.32}{V}): $s[n]=v[n]-\overline{v}$.
+\item Aplicar un filtro pasabanda de \SIrange{850}{1150}{Hz} alrededor de la portadora. Como el enlace es por aire, el fototransistor también recibe la luz del ambiente, y las lámparas conectadas a la red de \SI{60}{Hz} parpadean a \SI{120}{Hz}. Este filtro elimina esa interferencia sin tocar las tres componentes de la señal AM.
+\item Calcular la señal analítica y su módulo: \texttt{a = np.abs(scipy.signal.hilbert(s))}. Internamente se calcula la FFT, se anulan las frecuencias negativas, se duplican las positivas y se aplica la FFT inversa.
+\item Filtrar $a[n]$ con un pasabajos de frecuencia de corte $f_{LP}\approx\SI{200}{Hz}$ (mayor que $f_m$ y mucho menor que $f_c$) para quitar el ruido y el rizado residual.
+\item Quitar el valor medio de la envolvente y normalizar: $\hat m[n]=\big(a[n]-\overline{a}\big)/\overline{a}\approx\mu\cos(\omega_m n T_s)$. Así se obtiene el mensaje y el índice de modulación.
+\item Comparar $\hat m[n]$ con el mensaje generado en el DAC (punto 7 del procedimiento).
+\end{enumerate}
+Los extremos del registro se descartan (aprox.\ \SI{10}{\percent} a cada lado) porque la transformada de Hilbert por FFT supone señal periódica y distorsiona los bordes.
+
+La Fig.~\ref{fig:demod} muestra el resultado de aplicar el procedimiento a la señal que entrega la simulación del circuito completo (Sec.~\ref{sec:receptor}), muestreada a \SI{20}{kS/s} y cuantizada a 12 bits como lo haría el ADC del ESP32. La simulación no incluye luz ambiente, así que el paso 2 no cambia el resultado. El índice recuperado es $\mu=0.500$ y el error RMS respecto al mensaje original escalado es \SI{1.7}{\percent}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{demodulacion.png}
+\caption{Demodulación digital (envolvente de Hilbert + pasabajos de \SI{200}{Hz}) de la señal simulada a la entrada del ADC y comparación con el mensaje original de \SI{70}{Hz}.}
+\label{fig:demod}
+\end{figure}
+
+% ===========================================================================
+\section{Características del LED infrarrojo}
+% ===========================================================================
+El emisor es un LED IR de \SI{5}{mm} (T-1~3/4) de \SI{940}{nm}. Como referencia se toman los datos del Everlight IR333-A~\cite{ir333a}, representativo de los LED IR de \SI{5}{mm} comerciales. Un LED es una unión p--n en polarización directa en la que la recombinación radiativa de electrones y huecos emite fotones; en este LED el material es GaAlAs y los fotones salen con $\approx\SI{1.32}{eV}$ (\SI{940}{nm}). La potencia óptica emitida es aproximadamente proporcional a la corriente directa $I_F$, así que \textbf{el LED se controla por corriente, no por voltaje}. Por la relación exponencial $I$--$V$ del diodo, una pequeña variación de voltaje produce una gran variación de corriente.
+
+La cantidad que importa para el enlace es la \emph{intensidad radiante} $I_e$ (potencia por unidad de ángulo sólido, en \si{mW/sr}). Según la hoja de datos, $I_e\approx\SI{20}{mW/sr}$ a \SI{20}{mA} y \SI{85}{mW/sr} a \SI{100}{mA}, es decir, aproximadamente
+\begin{equation}
+I_e\approx k_e\,I_F,\qquad k_e\approx\SI{1}{mW/sr}\text{ por mA (típico)}.
+\label{eq:ke}
+\end{equation}
+
+\begin{table}[H]
+\centering
+\caption{Características del LED IR de \SI{5}{mm} (referencia IR333-A~\cite{ir333a}).}
+\label{tab:led}
+\begin{tabular}{lcc}
+\toprule
+\encabezado Parámetro & Símbolo & Valor \\
+\midrule
+Material / longitud de onda de pico & -- & GaAlAs, $\lambda_p=\SI{940}{nm}$ \\
+Ancho espectral & $\Delta\lambda$ & \SI{45}{nm} \\
+Voltaje directo ($I_F=\SI{20}{mA}$) & $V_F$ & \SI{1.2}{V} típ., \SI{1.5}{V} máx. \\
+Intensidad radiante ($I_F=\SI{20}{mA}$) & $I_e$ & \SI{7.8}{mW/sr} mín., \SI{20}{mW/sr} típ. \\
+Ángulo de emisión & $2\theta_{1/2}$ & \SI{20}{\degree} \\
+Corriente directa continua máxima & $I_F$ & \SI{100}{mA} \\
+Voltaje inverso máximo & $V_R$ & \SI{5}{V} \\
+Disipación máxima & $P_{d}$ & \SI{150}{mW} \\
+\midrule
+Punto de operación elegido & $I_{F,Q}$ & \SI{10}{mA} \\
+Rango de operación & $I_F$ & \SIrange{6}{14}{mA} \\
+Intensidad radiante en operación & $I_e$ & \SIrange{6}{14}{mW/sr} \\
+Voltaje directo en operación (simulado) & $V_F$ & \SIrange{1.12}{1.17}{V} \\
+Potencia disipada en operación & $V_FI_F$ & $\approx\SI{12}{mW}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La corriente de operación queda muy por debajo del máximo de \SI{100}{mA}, en la zona donde $I_e$ crece linealmente con $I_F$. El voltaje inverso máximo de \SI{5}{V} es otra razón para \emph{no} excitar el LED directamente con la señal AM sin nivel DC. El convertidor V--I del emisor (Sec.~\ref{sec:emisor}) garantiza $I_F>0$ en todo momento. Como el haz es estrecho ($\pm\SI{10}{\degree}$), el LED y el fototransistor deben quedar alineados sobre el mismo eje.
+
+% ===========================================================================
+\section{Características del receptor infrarrojo (fototransistor LTR-3208E)}
+\label{sec:ltr}
+% ===========================================================================
+El receptor es el fototransistor NPN de silicio LTR-3208E de Lite-On~\cite{ltr3208e}, en encapsulado de \SI{5}{mm} con solo dos terminales (emisor y colector; el lado plano indica el colector). La base no tiene terminal: la corriente de base es la fotocorriente $i_{ph}$ que generan los fotones absorbidos en la unión colector--base, y el transistor la amplifica:
+\begin{equation}
+I_C\approx(\beta+1)\,i_{ph}.
+\end{equation}
+Su plástico es oscuro y bloquea la luz visible, lo que reduce la interferencia de la iluminación del laboratorio.
+
+\paragraph{Fotodiodo o fototransistor.} En un fotodiodo $i_{ph}$ es muy lineal con la potencia óptica y el dispositivo es rápido (ns), pero la corriente es pequeña (\si{\micro A}) y hace falta un amplificador de transimpedancia. En un fototransistor la ganancia interna $\beta$ da corrientes de mA con un simple resistor de carga, a cambio de menor velocidad (\si{\micro s}). Como la portadora es de solo \SI{1}{kHz}, la velocidad del fototransistor sobra, y el LTR-3208E es adecuado siempre que se opere en su región lineal.
+
+\paragraph{Sensibilidad.} La hoja de datos especifica la corriente de colector a una irradiancia de \SI{1}{mW/cm^2} (Tabla~\ref{tab:pt}). Esto define la \emph{sensibilidad}
+\begin{equation}
+S=\frac{I_C}{E_e},\qquad S\approx\SI{2}{\unitS}\ \text{(valor típico, centro del bin C)}.
+\end{equation}
+El valor real depende del \emph{bin} (clasificación de fábrica), que va de \SIrange{0.64}{3.6}{\unitS} o más.
+
+\begin{table}[H]
+\centering
+\caption{Características del fototransistor LTR-3208E~\cite{ltr3208e}.}
+\label{tab:pt}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X cc}
+\toprule
+\encabezado Parámetro & Símbolo & Valor \\
+\midrule
+Corriente de colector ($V_{CE}=\SI{5}{V}$, $E_e=\SI{1}{mW/cm^2}$, \SI{940}{nm}) & $I_{C(ON)}$ & \SIrange{0.64}{3.6}{mA} (bins A--F) \\
+Voltaje de ruptura colector--emisor & $V_{(BR)CEO}$ & \SI{30}{V} mín. \\
+Voltaje de ruptura emisor--colector & $V_{(BR)ECO}$ & \SI{5}{V} mín. \\
+Voltaje de saturación ($I_C=\SI{100}{\micro A}$, $E_e=\SI{1}{mW/cm^2}$) & $V_{CE(sat)}$ & \SI{0.1}{V} típ., \SI{0.4}{V} máx. \\
+Corriente de oscuridad ($V_{CE}=\SI{10}{V}$) & $I_{CEO}$ & \SI{100}{nA} máx. \\
+Tiempos de subida / bajada ($V_{CC}=\SI{5}{V}$, $I_C=\SI{1}{mA}$, $R_L=\SI{1}{k\ohm}$) & $t_r,\ t_f$ & \SI{10}{\micro s} / \SI{15}{\micro s} \\
+Región lineal (Fig.~4 de la hoja de datos) & $E_e$ & hasta $\approx\SI{4}{mW/cm^2}$ \\
+Disipación máxima & $P_{d}$ & \SI{100}{mW} \\
+Encapsulado & -- & \SI{5}{mm}, plástico oscuro, 2 terminales \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Enlace óptico}
+Combinando la intensidad del LED (Ec.~\ref{eq:ke}), la ley del inverso del cuadrado (Ec.~\ref{eq:inverso}) y la sensibilidad del fototransistor, la corriente de colector queda
+\begin{equation}
+E_e=\frac{k_e\,I_F}{d^2},\qquad
+I_C=S\,E_e=\underbrace{\frac{S\,k_e}{d^2}}_{K}\,I_F .
+\label{eq:K}
+\end{equation}
+$K$ es la \emph{ganancia de acople} del enlace (el equivalente del CTR de un optoacoplador), y depende de la distancia. Con $S=\SI{2}{\unitS}$, $k_e=\SI{1}{mW/sr}$ por mA y $d=\SI{3}{cm}$ (Fig.~\ref{fig:enlace}):
+\begin{equation}
+K=\frac{(2)(1)}{3^2}\approx0.222 .
+\end{equation}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Stealth]
+  % LED
+  \fill[gray!25] (0,-0.35) rectangle (0.7,0.35);
+  \fill[gray!25] (0.7,0) circle (0.35);
+  \draw (0,-0.35) -- (0.7,-0.35) arc (-90:90:0.35) -- (0,0.35) -- cycle;
+  \draw (-0.6,0.15) -- (0,0.15); \draw (-0.6,-0.15) -- (0,-0.15);
+  \node[below=4pt] at (0.4,-0.35) {\small LED IR \SI{5}{mm}};
+  % Haz
+  \fill[rojounal!12] (1.05,0) -- (5.0,0.75) -- (5.0,-0.75) -- cycle;
+  \draw[rojounal!70, dashed] (1.05,0) -- (5.0,0.75); \draw[rojounal!70, dashed] (1.05,0) -- (5.0,-0.75);
+  \draw[->, rojounal, thick] (1.3,0) -- (4.6,0);
+  \node[rojounal] at (2.4,0.85) {\small $I_e=k_eI_F$};
+  % Fototransistor
+  \fill[gray!70] (5.35,-0.35) rectangle (6.05,0.35);
+  \fill[gray!70] (5.35,0) circle (0.35);
+  \draw (6.05,-0.35) -- (5.35,-0.35) arc (270:90:0.35) -- (6.05,0.35) -- cycle;
+  \draw (6.05,0.15) -- (6.65,0.15); \draw (6.05,-0.15) -- (6.65,-0.15);
+  \node[below=4pt] at (5.7,-0.35) {\small LTR-3208E};
+  \node at (5.9,0.85) {\small $E_e=I_e/d^2$};
+  % Cota
+  \draw[<->] (1.05,-1.25) -- (5.0,-1.25) node[midway, fill=white] {\small $d\approx\SI{3}{cm}$};
+  \draw[gray] (1.05,-1.1) -- (1.05,-1.4); \draw[gray] (5.0,-1.1) -- (5.0,-1.4);
+\end{tikzpicture}
+\caption{Enlace óptico en el aire: el LED y el fototransistor quedan alineados sobre el mismo eje, separados una distancia $d$.}
+\label{fig:enlace}
+\end{figure}
+
+\paragraph{Región lineal.} Para que $I_C$ siga proporcionalmente a $I_F$ se deben cumplir dos condiciones:
+\begin{enumerate}
+\item \emph{Irradiancia dentro del rango lineal del sensor:} según la hoja de datos, $I_C$ crece linealmente con $E_e$ hasta $\approx\SI{4}{mW/cm^2}$ y luego se comprime. Con $d=\SI{3}{cm}$, $E_e$ va de \SIrange{0.69}{1.58}{mW/cm^2}, muy por debajo del límite.
+\item \emph{No saturar el transistor:} $V_{CE}$ debe mantenerse por encima de $\sim\SI{1}{V}$ (lejos de $V_{CE(sat)}$). Si $V_{CE}$ cae, $I_C$ deja de depender de la luz y la señal se recorta. Esto limita el resistor de carga (Sec.~\ref{sec:receptor}).
+\end{enumerate}
+La Fig.~\ref{fig:lineal} muestra la curva $I_C(E_e)$ del modelo usado en la simulación junto con la de la hoja de datos, y la corriente de colector en función de la distancia. En el rango de operación la desviación respecto a una recta es \SI{0.44}{\percent} del fondo de escala. Acercar demasiado el LED ($d\lesssim\SI{2.5}{cm}$) llevaría el fototransistor a saturación.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{linealidad_ltr3208e.png}
+\caption{Izquierda: $I_C$ vs.\ irradiancia del LTR-3208E ($R_L=\SI{680}{\ohm}$), con la región de operación, el límite de linealidad (\SI{4}{mW/cm^2}) y el límite de saturación. Derecha: $I_C$ en función de la distancia para las corrientes mínima, de reposo y máxima del LED.}
+\label{fig:lineal}
+\end{figure}
+
+\paragraph{Luz ambiente y corriente de oscuridad.} La corriente de oscuridad ($\le\SI{100}{nA}$) produce menos de \SI{0.1}{mV} en la carga y es despreciable. La luz IR del ambiente suma una corriente DC (que elimina el capacitor de acople) y un parpadeo de \SI{120}{Hz} de las lámparas (que elimina el filtro pasabanda digital). La luz solar directa, en cambio, puede superar varios \si{mW/cm^2} y saturar el sensor, así que conviene cubrir el enlace con un tubo negro.
+
+% ===========================================================================
+\section{Diseño y simulación del circuito de acondicionamiento del emisor}
+\label{sec:emisor}
+% ===========================================================================
+La Fig.~\ref{fig:bloques} resume el sistema completo. El ESP32 genera la señal AM y el circuito emisor (esta sección) la convierte en corriente para el LED IR. La luz atraviesa el aire hasta el fototransistor, que la convierte de nuevo en una señal eléctrica. En el receptor (Sec.~\ref{sec:receptor}) esta señal se acondiciona para que el ESP32 la digitalice y la procese (FFT, demodulación y comparación).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{diagrama_bloques.png}
+\caption{Diagrama de bloques del sistema de foto-detección.}
+\label{fig:bloques}
+\end{figure}
+
+\begin{resumenbox}{Parámetros de diseño}
+\small
+\begin{tabularx}{\linewidth}{@{}X X@{}}
+Portadora / mensaje: $f_c=\SI{1}{kHz}$, $f_m=\SI{70}{Hz}$ & Índice de modulación: $\mu=0.5$ \\
+Corriente del LED: $I_F=\SI{10}{mA}\pm\SI{4}{mA}$ & Distancia LED--sensor: $d\approx\SI{3}{cm}$ \\
+Alimentaciones: \SI{5}{V} y \SI{3.3}{V} (tarjeta ESP32) & Muestreo: $f_s=\SI{20}{kS/s}$, 12 bits \\
+\end{tabularx}
+\end{resumenbox}
+
+\subsection{Topología}
+El DAC del ESP32 (GPIO25) entrega un voltaje; el LED necesita una corriente proporcional. Se usa un convertidor voltaje--corriente con un transistor 2N3904 en emisor común con degeneración de emisor ($R_3$), con el LED en el colector (Fig.~\ref{fig:emisor}). Esta topología se basa en el circuito de ayuda de la guía, con estos cambios:
+\begin{itemize}
+\item El capacitor de entrada $C_1$ pasa de \SI{1}{nF} a \SI{10}{\micro F}. Con \SI{1}{nF} el pasaaltos de entrada tendría su corte en decenas de kHz y bloquearía la portadora de \SI{1}{kHz}.
+\item Se usa $V_{CC}=\SI{5}{V}$ (pin 5V/VIN de la tarjeta ESP32) en lugar de \SI{10}{V}.
+\item En lugar del optoacoplador PC817 se usan un LED IR y un fototransistor separados, con el enlace por aire.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{circuitikz}[american, scale=0.95, transform shape]
+  \coordinate (B) at (2.5,2.5);
+  \draw (0,0) node[ground]{} to[sV, l={$v_{DAC}$ (GPIO25)}] (0,2.5);
+  \draw (B) to[eC, l_=$C_1$, *-] (0,2.5);
+  \draw (B) to[R, l=$R_1$] (2.5,5) node[vcc]{$V_{CC}=\SI{5}{V}$};
+  \draw (B) to[R, l_=$R_2$] (2.5,0) node[ground]{};
+  \node[npn, anchor=B] (Q) at (4,2.5) {\small Q1 (2N3904)};
+  \draw (B) -- (Q.B);
+  \draw (Q.E) to[R, l=$R_3$] ++(0,-1.8) node[ground]{};
+  \draw (Q.C) -- ++(0,0.4) coordinate(K);
+  \draw (K) ++(0,2.2) node[vcc]{$V_{CC}$} to[leD, l={D1: LED IR \SI{5}{mm}}] (K);
+\end{circuitikz}
+\caption{Circuito de acondicionamiento del emisor: convertidor V--I que excita el LED IR. $R_1=\SI{2.2}{k\ohm}$, $R_2=\SI{1.8}{k\ohm}$, $R_3=\SI{150}{\ohm}$, $C_1=\SI{10}{\micro F}$.}
+\label{fig:emisor}
+\end{figure}
+
+\subsection{Cálculos de diseño}
+\paragraph{Punto de operación.} Se busca $I_{F,Q}\approx I_{E}\approx\SI{10}{mA}$. El divisor $R_1=\SI{2.2}{k\ohm}$, $R_2=\SI{1.8}{k\ohm}$ da
+\begin{equation}
+V_{TH}=V_{CC}\frac{R_2}{R_1+R_2}=\SI{2.25}{V},\qquad R_{TH}=R_1\parallel R_2=\SI{990}{\ohm},
+\end{equation}
+\begin{equation}
+I_E=\frac{V_{TH}-V_{BE}}{R_3+R_{TH}/(\beta+1)}=\frac{2.25-0.65}{150+990/151}\approx\SI{10.2}{mA}\quad(\beta\approx150,\ V_{BE}\approx\SI{0.65}{V}),
+\end{equation}
+\begin{equation}
+V_B=V_{TH}-I_BR_{TH}=2.25-\frac{\SI{10.2}{mA}}{151}(\SI{990}{\ohm})\approx\SI{2.18}{V}.
+\end{equation}
+Como $R_{TH}/(\beta+1)\ll R_3$, la corriente casi no depende de $\beta$, lo que da un punto de operación estable ante la dispersión del transistor.
+
+\paragraph{Ganancia de transconductancia.} La señal en la base aparece en el emisor (seguidor), así que
+\begin{equation}
+i_f\approx\frac{v_b}{R_3+r_e}\approx\frac{v_b}{R_3},\qquad r_e=\frac{V_T}{I_E}\approx\SI{2.5}{\ohm}\ll R_3=\SI{150}{\ohm}.
+\end{equation}
+Con el pico de envolvente $A_c(1+\mu)=\SI{0.6}{V}$: $\Delta I_F=\pm\SI{0.6}{V}/\SI{150}{\ohm}=\pm\SI{4}{mA}$, es decir $I_F\in[\SI{6.2}{mA},\SI{14.2}{mA}]$. La degeneración ($R_3\gg r_e$) también linealiza la conversión V--I.
+
+\paragraph{Capacitor de entrada.} $C_1$ bloquea el nivel DC del DAC (\SI{1.65}{V}) para que no altere la polarización y deja pasar la señal. La resistencia vista por el capacitor es
+\begin{gather}
+R_{in}=R_{TH}\parallel(\beta+1)(r_e+R_3)\approx\SI{990}{\ohm}\parallel\SI{23}{k\ohm}\approx\SI{950}{\ohm},\\
+f_L=\frac{1}{2\pi R_{in}C_1}=\frac{1}{2\pi(\SI{950}{\ohm})(\SI{10}{\micro F})}\approx\SI{16.75}{Hz}.
+\end{gather}
+Como $f_L\ll f_c-f_m=\SI{930}{Hz}$, las tres componentes de la señal pasan sin atenuación ni desfase apreciables. $C_1$ es electrolítico, así que se orienta con el terminal positivo hacia la base ($V_B\approx\SI{2.2}{V}>V_{DAC,DC}=\SI{1.65}{V}$). La corriente pico que debe entregar el DAC es $\approx\SI{0.6}{V}/\SI{950}{\ohm}\approx\SI{0.6}{mA}$.
+
+\paragraph{Verificación de la región activa de Q1.} $V_C=V_{CC}-V_F\approx5-1.15=\SI{3.85}{V}$ y $V_{E,\max}=\SI{14.2}{mA}\times\SI{150}{\ohm}\approx\SI{2.13}{V}$, así que $V_{CE,\min}\approx\SI{1.72}{V}$: Q1 nunca se satura.
+
+\subsection{Simulación}
+El circuito se simuló en LTspice (archivo \texttt{emisor.asc}). El LED se modeló como un diodo ajustado a la hoja de datos ($V_F=\SI{1.2}{V}$ a \SI{20}{mA} y \SI{1.4}{V} a \SI{100}{mA}) y $v_{DAC}(t)$ con una fuente comportamental que reproduce la Ec.~\eqref{eq:vdac}. La Fig.~\ref{fig:sim-emisor} muestra el voltaje del DAC y la corriente del LED. La Tabla~\ref{tab:emisor} compara los valores calculados con los simulados mediante el error relativo
+\begin{equation}
+\varepsilon=\frac{|x_{sim}-x_{calc}|}{|x_{calc}|}\times\SI{100}{\percent}.
+\label{eq:error}
+\end{equation}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{sim_emisor.png}
+\caption{Simulación del emisor: señal AM del DAC (arriba) y corriente en el LED IR (abajo). Las líneas punteadas marcan \SI{6}{mA} y \SI{14}{mA}.}
+\label{fig:sim-emisor}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Emisor: valores calculados, simulados y error relativo.}
+\label{tab:emisor}
+\begin{tabular}{lccc}
+\toprule
+\encabezado Magnitud & Calculado & Simulado & $\varepsilon$ (\%) \\
+\midrule
+$V_B$ (promedio) & \SI{2.18}{V} & \SI{2.22}{V} & 1.5 \\
+$I_{F}$ promedio & \SI{10.2}{mA} & \SI{9.97}{mA} & 2.3 \\
+$I_{F,\min}$ & \SI{6.2}{mA} & \SI{6.08}{mA} & 1.9 \\
+$I_{F,\max}$ & \SI{14.2}{mA} & \SI{13.89}{mA} & 2.2 \\
+$V_{CE,\min}$ de Q1 & \SI{1.72}{V} & \SI{1.74}{V} & 0.9 \\
+Frecuencia de corte inferior & \SI{16.75}{Hz} & \SI{16.81}{Hz} & 0.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las diferencias vienen de los valores supuestos en el cálculo: $V_{BE}=\SI{0.65}{V}$ (en la simulación es $\approx\SI{0.71}{V}$ a \SI{10}{mA}) y $\beta=150$ (el modelo del 2N3904 tiene otro valor). Todos los errores son menores al \SI{2.5}{\percent}.
+
+% ===========================================================================
+\section{Diseño y simulación del circuito de acondicionamiento del fotodetector}
+\label{sec:receptor}
+% ===========================================================================
+\subsection{Requisitos}
+\begin{itemize}
+\item Mantener el fototransistor en su región lineal: $E_e<\SI{4}{mW/cm^2}$ y $V_{CE}\gtrsim\SI{1}{V}$.
+\item Eliminar el nivel DC de la fotocorriente (incluida la luz ambiente) y amplificar solo la señal AM (\SIrange{930}{1070}{Hz}).
+\item Entregar al ADC del ESP32 (12 bits, atenuación de \SI{12}{dB}) un voltaje dentro de su rango lineal, $\approx\SIrange{0.15}{2.45}{V}$~\cite{espidfadc}, sin recortes y sin superar nunca \SI{3.3}{V}.
+\item Limitar el ancho de banda antes del muestreo ($f_s=\SI{20}{kS/s}$, Nyquist \SI{10}{kHz}) para reducir el ruido y el aliasing.
+\item Alimentarse solo con la tarjeta ESP32 (\SI{5}{V} y \SI{3.3}{V}).
+\end{itemize}
+
+\subsection{Topología}
+El circuito (Fig.~\ref{fig:receptor}) tiene cuatro etapas:
+\begin{enumerate}
+\item \textbf{Fototransistor en seguidor de emisor:} colector a \SI{5}{V} y resistor de carga $R_4$ en el emisor. La salida $v_{PE}=I_CR_4$ es proporcional a $I_C$ y, por la Ec.~\eqref{eq:K}, a $I_F$.
+\item \textbf{Acople AC y re-polarización:} $C_2$ elimina el DC y el divisor $R_5$--$R_6$ (desde \SI{3.3}{V}) fija el nivel medio en \SI{1.32}{V}, centrado en el rango útil del ADC.
+\item \textbf{Amplificador no inversor} U1A (mitad de un LM358P~\cite{lm358}), con ganancia AC $G=1+R_F/R_G$ y ganancia DC unitaria gracias a $C_G$, así que el nivel medio no cambia. Su alta impedancia de entrada no carga el divisor de polarización. Como el LM358P no es rail-to-rail (su salida llega solo hasta $V_{CC}-\SI{1.5}{V}$), se alimenta a \SI{5}{V}. El resistor $R_{PD}$ a tierra evita la distorsión de cruce de su etapa de salida.
+\item \textbf{Filtro antialias RC} ($R_{AA}$, $C_{AA}$) \textbf{y seguidor} U1B (segunda mitad del LM358P), que aísla el filtro de la carga del ADC (GPIO34, ADC1). $R_S$ protege el pin del ESP32, ya que el amplificador alimentado a \SI{5}{V} podría entregar hasta \SI{3.5}{V} en saturación.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{circuitikz}[american, scale=0.75, transform shape]
+  % Fototransistor
+  \node[npn, photo, nobase] (PT) at (0,0) {};
+  \node[anchor=east] at ($(PT)+(-0.7,-0.7)$) {\small LTR-3208E};
+  \draw (PT.C) -- ++(0,0.4) node[vcc]{$V_{CC}=\SI{5}{V}$};
+  \draw (PT.E) -- ++(0,-0.4) coordinate(PE);
+  \draw (PE) to[R, l_=$R_4$] ++(0,-2.2) node[ground]{};
+  % Acople y polarizacion
+  \draw (PE) to[C, l=$C_2$, *-*] ++(2.6,0) coordinate(INP);
+  \draw (INP) to[R, l=$R_5$] ++(0,2.4) node[vcc]{$V_{DD}=\SI{3.3}{V}$};
+  \draw (INP) to[R, l_=$R_6$] ++(0,-2.2) node[ground]{};
+  % Amplificador no inversor
+  \node[op amp, noinv input up] (A) at ($(INP)+(2.4,-0.48)$) {\scriptsize U1A};
+  \draw (INP) |- (A.+);
+  \draw (A.-) -- ++(0,-1.0) coordinate(N);
+  \draw (N) to[R, l_=$R_F$] (N -| A.out) -- (A.out);
+  \draw (N) to[R, l_=$R_G$] ++(0,-1.6) to[eC, l_=$C_G$] ++(0,-1.4) node[ground]{};
+  % Pull-down y filtro antialias
+  \draw (A.out) -- ++(1.0,0) coordinate(O);
+  \draw (O) to[R, l=$R_{PD}$, *-] ++(0,-2.2) node[ground]{};
+  \draw (O) to[R, l=$R_{AA}$, -*] ++(2.8,0) coordinate(F);
+  \draw (F) to[C, l_=$C_{AA}$] ++(0,-2.2) node[ground]{};
+  % Seguidor
+  \node[op amp, noinv input up] (B) at ($(F)+(2.2,-0.48)$) {\scriptsize U1B};
+  \draw (F) |- (B.+);
+  \draw (B.-) -- ++(0,-0.8) -| (B.out);
+  \draw (B.out) to[R, l=$R_S$, -o] ++(2,0) node[right]{$v_{ADC}$ (GPIO34)};
+\end{circuitikz}
+\caption{Circuito de acondicionamiento del fotodetector. U1A y U1B son las dos mitades de un LM358P alimentado a $V_{CC}=\SI{5}{V}$. $R_4=\SI{680}{\ohm}$, $C_2=\SI{1}{\micro F}$ (no polarizado), $R_5=\SI{150}{k\ohm}$, $R_6=\SI{100}{k\ohm}$, $R_F=\SI{4.7}{k\ohm}$, $R_G=\SI{10}{k\ohm}$, $C_G=\SI{10}{\micro F}$, $R_{PD}=\SI{2.2}{k\ohm}$, $R_{AA}=\SI{3.3}{k\ohm}$, $C_{AA}=\SI{10}{nF}$, $R_S=\SI{1}{k\ohm}$.}
+\label{fig:receptor}
+\end{figure}
+
+\subsection{Cálculos de diseño}
+\paragraph{Corriente del fototransistor.} Con $K=0.222$ (Ec.~\ref{eq:K}):
+\begin{equation}
+I_{C,Q}=K\,I_{F,Q}=(0.222)(\SI{10.2}{mA})\approx\SI{2.27}{mA},\qquad
+\Delta I_C=K\,\Delta I_F=(0.222)(\pm\SI{4}{mA})\approx\pm\SI{0.89}{mA},
+\end{equation}
+es decir, $I_C$ va de \SIrange{1.38}{3.16}{mA}.
+
+\paragraph{Resistor de carga $R_4$.} La condición de no saturación es
+\begin{equation}
+V_{CE}=V_{CC}-I_{C,\max}R_4\ge\SI{1}{V}\;\Rightarrow\;R_4\le\frac{\SI{5}{V}-\SI{1}{V}}{I_{C,\max}}=\frac{\SI{4}{V}}{\SI{3.16}{mA}}\approx\SI{1.27}{k\ohm}.
+\end{equation}
+Se elige $R_4=\SI{680}{\ohm}$, que deja margen para variaciones de $S$, $k_e$ y $d$ (admite $I_C$ de hasta \SI{5.9}{mA}, casi el doble de lo esperado). Además, los tiempos de conmutación crecen con la carga (Fig.~3 de la hoja de datos): con \SI{680}{\ohm} se espera $t_r\approx\SI{7}{\micro s}$, muy por debajo del período de la portadora (\SI{1}{ms}). Entonces
+\begin{gather}
+V_{PE,DC}=R_4\,I_{C,Q}=(\SI{680}{\ohm})(\SI{2.27}{mA})\approx\SI{1.54}{V},\qquad
+\hat v_{PE}=R_4\,\Delta I_C=(\SI{680}{\ohm})(\SI{0.89}{mA})\approx\SI{0.60}{V},
+\end{gather}
+$v_{PE}$ oscila entre \SI{0.94}{V} y \SI{2.15}{V}, y $V_{CE,\min}=5-2.15\approx\SI{2.85}{V}$.
+
+\paragraph{Acople y polarización.} $V_{bias}=V_{DD}\,R_6/(R_5+R_6)=3.3\cdot100/250=\SI{1.32}{V}$ con $R_5=\SI{150}{k\ohm}$ y $R_6=\SI{100}{k\ohm}$. Este valor está dentro del rango de modo común del LM358 (\SIrange{0}{3.5}{V}). La corriente de polarización de entrada ($\approx\SI{20}{nA}$ típ.) produce sobre \SI{60}{k\ohm} un error de solo $\approx\SI{1.2}{mV}$. El pasaaltos de $C_2=\SI{1}{\micro F}$ tiene
+\begin{equation}
+f_{L2}=\frac{1}{2\pi(R_5\parallel R_6)C_2}=\frac{1}{2\pi(\SI{60}{k\ohm})(\SI{1}{\micro F})}\approx\SI{2.7}{Hz}.
+\end{equation}
+$C_2$ es \textbf{no polarizado} (cerámico o de poliéster): el nivel DC de $v_{PE}$ depende de la distancia y de la luz ambiente, y puede quedar por encima o por debajo de \SI{1.32}{V}.
+
+\paragraph{Ganancia.} Se deja una excursión de $\approx\pm\SI{0.9}{V}$ alrededor de \SI{1.32}{V} (de \SI{0.42}{V} a \SI{2.22}{V}), con margen dentro del rango lineal del ADC (\SIrange{0.15}{2.45}{V}) y de la salida del LM358. Entonces
+\begin{equation}
+G=1+\frac{R_F}{R_G}\le\frac{0.9}{0.60}\approx1.5\;\Rightarrow\;R_F=\SI{4.7}{k\ohm},\ R_G=\SI{10}{k\ohm},\ G=1.47 .
+\end{equation}
+$C_G=\SI{10}{\micro F}$ da un corte en $f_{LG}=1/(2\pi R_GC_G)\approx\SI{1.6}{Hz}$ y es electrolítico con el positivo hacia $R_G$ (nodo a \SI{1.32}{V}). El ancho de banda de lazo cerrado es $\text{GBW}/G\approx\SI{0.7}{MHz}/1.47\approx\SI{480}{kHz}$, suficiente.
+
+\paragraph{Resistor de salida $R_{PD}$.} Las corrientes de señal que la salida de U1A debe entregar o absorber (por $R_F+R_G$ y por el filtro) son de $\lesssim\SI{0.1}{mA}$. Con $R_{PD}=\SI{2.2}{k\ohm}$ a tierra, la salida entrega al menos $\SI{0.45}{V}/\SI{2.2}{k\ohm}\approx\SI{0.2}{mA}$ en el punto más bajo de la señal, así que nunca tiene que absorber corriente y no aparece distorsión de cruce.
+
+\paragraph{Filtro antialias.} Con $R_{AA}=\SI{3.3}{k\ohm}$ y $C_{AA}=\SI{10}{nF}$:
+\begin{equation}
+f_{AA}=\frac{1}{2\pi R_{AA}C_{AA}}\approx\SI{4.82}{kHz}.
+\end{equation}
+Atenúa solo un \SI{2.4}{\percent} a \SI{1.07}{kHz} (factor $1/\sqrt{1+(f/f_{AA})^2}=0.976$) y \SI{7}{dB} a la frecuencia de Nyquist (\SI{10}{kHz}).
+
+\paragraph{Ganancia total del enlace.} Multiplicando las etapas (convertidor V--I, enlace óptico, carga, amplificador y filtro):
+\begin{equation}
+\frac{V_{ADC}}{V_{DAC}}\bigg|_{\SI{1}{kHz}}=\frac{1}{R_3+r_e}\cdot K\cdot R_4\cdot G\cdot0.976=\frac{(0.222)(680)(1.47)(0.976)}{152.5}\approx1.42 .
+\end{equation}
+
+\paragraph{Ajuste en el laboratorio.} $S$ y $k_e$ varían mucho entre unidades, así que el acople real puede ser varias veces mayor o menor que el supuesto. La distancia $d$ es la variable de ajuste: se mide $v_{PE}$ en el osciloscopio, se ajusta $d$ para que su valor máximo no supere $\approx\SI{3}{V}$ (fototransistor lejos de saturación) y luego se elige $R_F=R_G\left(0.9/\hat v_{PE}-1\right)$ para que la salida quede en $\approx\pm\SI{0.9}{V}$. La Tabla~\ref{tab:ajuste} da valores de referencia con los parámetros típicos.
+
+\begin{table}[H]
+\centering
+\caption{Efecto de la distancia $d$ con los parámetros típicos ($S=\SI{2}{\unitS}$, $k_e=\SI{1}{mW/sr}$ por mA, $R_4=\SI{680}{\ohm}$) y $R_F$ recomendado ($R_G=\SI{10}{k\ohm}$).}
+\label{tab:ajuste}
+\begin{tabular}{cccccc}
+\toprule
+\encabezado $d$ (cm) & $K$ & $I_C$ (mA) & $v_{PE}$ (V) & $\hat v_{PE}$ (V) & $R_F$ \\
+\midrule
+2 & 0.50 & 3.10 -- 7.10 & 2.11 -- 4.83 & -- & satura, no usar \\
+2.5 & 0.32 & 1.98 -- 4.54 & 1.35 -- 3.09 & 0.87 & \SI{0}{\ohm} (puente) \\
+\rowcolor{verdeclaro!20} 3 & 0.22 & 1.38 -- 3.16 & 0.94 -- 2.15 & 0.60 & \SI{4.7}{k\ohm} \\
+4 & 0.13 & 0.78 -- 1.77 & 0.53 -- 1.21 & 0.34 & \SI{15}{k\ohm} \\
+5 & 0.08 & 0.50 -- 1.14 & 0.34 -- 0.77 & 0.22 & \SI{27}{k\ohm} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Simulación}
+Se simuló en LTspice el enlace completo: emisor, LED, enlace óptico, fototransistor y acondicionamiento (archivo \texttt{fotodetector.asc}). El enlace óptico se modeló con una fuente de corriente que inyecta en la base del fototransistor una fotocorriente proporcional a $I_F$ según la Ec.~\eqref{eq:K}, con $S$, $k_e$ y $d$ como parámetros (\texttt{.param S=2 ke=1 d=3}). El fototransistor es un NPN con $\beta=400$ y capacitancias ajustadas para reproducir el $t_r=\SI{10}{\micro s}$ de la hoja de datos (el modelo da \SI{9.4}{\micro s}). Para el LM358P se usó el macromodelo público de National Semiconductor (archivo \texttt{LM358.lib}), que reproduce la excursión de salida limitada a $V_{CC}-\SI{1.5}{V}$. Las Figs.~\ref{fig:sim-rx}--\ref{fig:bode} muestran los resultados y la Tabla~\ref{tab:rx} los compara con el diseño usando la Ec.~\eqref{eq:error}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{sim_fotodetector.png}
+\caption{Simulación del receptor: voltaje en el emisor del fototransistor $v_{PE}$ (arriba) y voltaje a la entrada del ADC $v_{ADC}$ (abajo). La franja sombreada es el rango lineal del ADC.}
+\label{fig:sim-rx}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{fft_adc.png}
+\caption{Espectro de $v_{ADC}$ muestreado a \SI{20}{kS/s} con 12 bits (ventana de Hann). Se observan las tres componentes: \SI{930}{Hz}, \SI{1000}{Hz} y \SI{1070}{Hz}.}
+\label{fig:fft}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{bode_enlace.png}
+\caption{Respuesta en frecuencia de pequeña señal del enlace completo, $|V_{ADC}/V_{DAC}|$.}
+\label{fig:bode}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Receptor y enlace completo: valores calculados, simulados y error relativo.}
+\label{tab:rx}
+\begin{tabular}{lccc}
+\toprule
+\encabezado Magnitud & Calculado & Simulado & $\varepsilon$ (\%) \\
+\midrule
+$I_C$ promedio del fototransistor & \SI{2.27}{mA} & \SI{2.23}{mA} & 1.6 \\
+$V_{PE}$ promedio & \SI{1.54}{V} & \SI{1.52}{V} & 1.5 \\
+Amplitud $\hat v_{PE}$ & \SI{0.604}{V} & \SI{0.568}{V} & 6.0 \\
+$V_{CE,\min}$ del fototransistor & \SI{2.85}{V} & \SI{2.92}{V} & 2.2 \\
+Nivel DC en el ADC & \SI{1.320}{V} & \SI{1.321}{V} & 0.1 \\
+Amplitud $\hat v_{ADC}$ & \SI{0.867}{V} & \SI{0.818}{V} & 5.7 \\
+Ganancia a \SI{1}{kHz} ($V_{ADC}/V_{DAC}$) & 1.42 & 1.36 & 4.1 \\
+Corte inferior (\SI{-3}{dB}) & \SI{16.75}{Hz} & \SI{16.81}{Hz} & 0.3 \\
+Corte superior (\SI{-3}{dB}) & \SI{4.82}{kHz} & \SI{4.80}{kHz} & 0.5 \\
+Banda lateral / portadora (FFT) & 0.250 & 0.250 & 0.0 \\
+Índice de modulación recuperado & 0.500 & 0.500 & 0.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Análisis del error.} Todos los errores son menores al \SI{6}{\percent}. Los mayores están en las amplitudes de la señal ($\hat v_{PE}$, $\hat v_{ADC}$ y la ganancia), por dos causas que se suman:
+\begin{itemize}
+\item La excursión de $I_F$ simulada es $\pm\SI{3.9}{mA}$ en lugar de $\pm\SI{4.0}{mA}$ ($\approx\SI{2.4}{\percent}$), porque $V_{BE}$ y $r_e$ del 2N3904 cambian con la corriente.
+\item La ganancia del fototransistor no es exactamente constante ($\approx\SI{3.5}{\percent}$): cuando $I_C$ sube, $V_{CE}$ baja y el efecto Early reduce $\beta$; a esto se suma la leve compresión por alta inyección.
+\end{itemize}
+Los niveles DC tienen errores menores al \SI{2.5}{\percent}. Las frecuencias de corte, el nivel DC del ADC y el índice de modulación dependen solo de resistencias y capacitores, por eso su error es menor al \SI{1}{\percent}.
+
+La simulación confirma que el fototransistor nunca se acerca a saturación ($V_{CE}\ge\SI{2.9}{V}$), que la irradiancia se mantiene en la región lineal y que la señal en el ADC ocupa \SIrange{0.50}{2.13}{V}, dentro del rango lineal del ADC. La relación banda lateral/portadora de $\mu/2=0.25$ se conserva.
+
+\paragraph{Consideraciones prácticas.}
+\begin{itemize}
+\item Montar el LED y el fototransistor enfrentados y alineados, a la misma altura, dentro de un tubo negro (por ejemplo, termoencogible o un pitillo pintado) que fije la distancia y bloquee la luz ambiente.
+\item Identificar los terminales: en el LED el terminal largo es el ánodo; en el LTR-3208E el lado plano indica el colector.
+\item Colocar capacitores de desacople de \SI{100}{nF} entre $V_{CC}$ y tierra junto al LM358P y junto al transistor Q1.
+\item El ADC del ESP32 es no lineal cerca de los extremos y tiene un error de ganancia que se corrige con las curvas de calibración del ESP-IDF (\texttt{adc\_cali})~\cite{espidfadc}. Para la adquisición continua a \SI{20}{kS/s} se usa el modo DMA (\emph{continuous mode}) del ADC1.
+\end{itemize}
+
+% ===========================================================================
+\section{Lista de componentes}
+% ===========================================================================
+\begin{table}[H]
+\centering
+\caption{Lista de componentes y sus características técnicas.}
+\label{tab:bom}
+\small
+\begin{tabularx}{\linewidth}{c l c >{\raggedright\arraybackslash}X}
+\toprule
+\encabezado Cant. & Componente & Designador & Características técnicas \\
+\midrule
+1 & Tarjeta ESP32-WROOM-32U & -- & 2 DAC de 8 bits (GPIO25/26), ADC SAR de 12 bits (ADC1 en GPIO32--39), lógica de \SI{3.3}{V}, salidas de \SI{5}{V} (VIN/USB) y \SI{3.3}{V}~\cite{esp32ds} \\
+1 & LED IR \SI{5}{mm} (IR333-A o equivalente) & D1 & \SI{940}{nm}, $I_e=\SI{20}{mW/sr}$ típ.\ a \SI{20}{mA}, $V_F=\SI{1.2}{V}$, $I_{F,\max}=\SI{100}{mA}$, $2\theta_{1/2}=\SI{20}{\degree}$~\cite{ir333a} \\
+1 & Fototransistor LTR-3208E & Q2 & NPN de Si, \SI{5}{mm}, plástico oscuro, $I_{C(ON)}=\SIrange{0.64}{3.6}{mA}$ a \SI{1}{mW/cm^2}, $V_{CEO}=\SI{30}{V}$, $t_r=\SI{10}{\micro s}$~\cite{ltr3208e} \\
+1 & Transistor 2N3904 & Q1 & NPN, $V_{CEO}=\SI{40}{V}$, $I_{C,\max}=\SI{200}{mA}$, $h_{FE}=100$--$300$ a \SI{10}{mA}, TO-92~\cite{onsemi2n3904} \\
+1 & Amplificador operacional LM358P & U1 (A/B) & Doble, alimentación única \SIrange{3}{32}{V}, entrada y salida de \SI{0}{V} a $V_{CC}-\SI{1.5}{V}$, GBW \SI{0.7}{MHz}, SR \SI{0.3}{V/\micro s}, DIP-8~\cite{lm358} \\
+\midrule
+1 & Resistor \SI{150}{\ohm} & $R_3$ & 1/4\,W, \SI{5}{\percent} \\
+1 & Resistor \SI{680}{\ohm} & $R_4$ & 1/4\,W, \SI{5}{\percent} \\
+1 & Resistor \SI{1}{k\ohm} & $R_S$ & 1/4\,W, \SI{5}{\percent} \\
+1 & Resistor \SI{1.8}{k\ohm} & $R_2$ & 1/4\,W, \SI{5}{\percent} \\
+2 & Resistor \SI{2.2}{k\ohm} & $R_1$, $R_{PD}$ & 1/4\,W, \SI{5}{\percent} \\
+1 & Resistor \SI{3.3}{k\ohm} & $R_{AA}$ & 1/4\,W, \SI{5}{\percent} \\
+1 & Resistor \SI{4.7}{k\ohm} & $R_F$ & 1/4\,W, \SI{5}{\percent} (según Tabla~\ref{tab:ajuste} puede cambiarse por \SI{15}{k\ohm} o \SI{27}{k\ohm}) \\
+1 & Resistor \SI{10}{k\ohm} & $R_G$ & 1/4\,W, \SI{5}{\percent} \\
+1 & Resistor \SI{100}{k\ohm} & $R_6$ & 1/4\,W, \SI{5}{\percent} \\
+1 & Resistor \SI{150}{k\ohm} & $R_5$ & 1/4\,W, \SI{5}{\percent} \\
+\midrule
+2 & Capacitor electrolítico \SI{10}{\micro F} & $C_1$, $C_G$ & \SI{25}{V}, aluminio \\
+1 & Capacitor cerámico o de poliéster \SI{1}{\micro F} & $C_2$ & No polarizado, \SI{50}{V} (código 105) \\
+1 & Capacitor cerámico \SI{10}{nF} & $C_{AA}$ & \SI{50}{V} (código 103) \\
+2 & Capacitor cerámico \SI{100}{nF} & desacople & \SI{50}{V} (código 104) \\
+\midrule
+1 & Tubo negro (termoencogible o pitillo) & -- & Alinea el LED y el fototransistor y bloquea la luz ambiente \\
+1 & Protoboard y cables & -- & -- \\
+1 & Cable USB & -- & Alimentación y comunicación serial con el PC (Python/LabVIEW) \\
+-- & Osciloscopio y multímetro & -- & Equipo de laboratorio \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\bibliographystyle{unsrturl}
+\bibliography{referencias}
+
+\end{document}

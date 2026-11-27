@@ -1,0 +1,691 @@
+\documentclass[10pt,letterpaper]{article}
+
+% ===========================================================================
+% Paquetes
+% ===========================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage[margin=1.9cm, headheight=15pt, columnsep=0.65cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{circuitikz}
+\usetikzlibrary{calc,arrows.meta,positioning}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+% ===========================================================================
+% Plantilla: colores institucionales, títulos, encabezados y leyendas
+% ===========================================================================
+\definecolor{verdeunal}{HTML}{4A7729}
+\definecolor{verdeclaro}{HTML}{94B43B}
+\definecolor{grisunal}{HTML}{4D5156}
+\definecolor{rojounal}{HTML}{A61C2F}
+
+\hypersetup{colorlinks=true, linkcolor=verdeunal, citecolor=verdeunal, urlcolor=verdeunal,
+  pdftitle={Preinforme Práctica 2: Control PID de temperatura y velocidad},
+  pdfauthor={Mateo Quiceno Zapata, Viena Catalina Cortecero}}
+
+\titleformat{\section}{\large\bfseries\color{verdeunal}}{\thesection}{0.7em}{}[{\color{verdeclaro}\titlerule[1pt]}]
+\titleformat{\subsection}{\normalsize\bfseries\color{grisunal}}{\thesubsection}{0.7em}{}
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+\titlespacing*{\subsection}{0pt}{9pt}{3pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{grisunal}Instrumentación Virtual}
+\fancyhead[R]{\small\color{grisunal}Preinforme -- Práctica 2: Control PID}
+\fancyfoot[C]{\small\color{grisunal}\thepage}
+\renewcommand{\headrule}{{\color{verdeclaro}\hrule height 0.8pt}}
+
+\captionsetup{font=small, labelfont={bf,color=verdeunal}}
+\setlist{itemsep=1pt, topsep=3pt, leftmargin=1.3em}
+\renewcommand{\arraystretch}{1.12}
+\newcommand{\encabezado}{\rowcolor{verdeunal!15}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\newtcolorbox{resumenbox}[1]{colback=verdeunal!5, colframe=verdeunal, fonttitle=\bfseries,
+  title=#1, arc=2pt, boxrule=0.8pt, left=6pt, right=6pt}
+
+\graphicspath{{figuras/}}
+\setlength{\emergencystretch}{3em}
+\newcommand{\SI}[2]{\ensuremath{#1\,\mathrm{#2}}}
+\newcommand{\kohm}{k\Omega}
+\newcommand{\SIrange}[3]{\ensuremath{#1}\text{ a }\SI{#2}{#3}}
+
+% ===========================================================================
+\begin{document}
+
+% ---------------------------------------------------------------------------
+% Portada
+% ---------------------------------------------------------------------------
+\begin{titlepage}
+\centering
+\includegraphics[width=3.4cm]{escudo_unal.png}\par\vspace{0.6cm}
+{\Large\bfseries\color{grisunal} Universidad Nacional de Colombia\par}
+\vspace{0.15cm}
+{\large\color{grisunal} Facultad de Ciencias -- Departamento de Física\par}
+\vspace{1.2cm}
+{\color{verdeclaro}\rule{\linewidth}{1.2pt}}\par\vspace{0.4cm}
+{\large\scshape\color{verdeunal} Instrumentación Virtual\par}
+\vspace{0.3cm}
+{\huge\bfseries Preinforme -- Práctica 2\par}
+\vspace{0.2cm}
+{\LARGE Control PID de temperatura y de velocidad de un motor DC\par}
+\vspace{0.4cm}
+{\color{verdeclaro}\rule{\linewidth}{1.2pt}}\par
+\vspace{1.2cm}
+{\Large Mateo Quiceno Zapata \qquad Viena Catalina Cortecero\par}
+\vspace{0.4cm}
+{\large Prof.\ Rodrigo Acuña Herrera \quad--\quad Tutor: Manuel Alejandro Pareja Vargas\par}
+\vspace{0.2cm}
+{\large Noviembre de 2026\par}
+\vfill
+\begin{resumenbox}{Resumen}
+\small
+Se presenta el diseño previo de dos lazos cerrados con controladores PID, implementados en Python y con un ESP32 como tarjeta de adquisición. El primero regula entre \SI{30}{^\circ C} y \SI{35}{^\circ C} la temperatura de una resistencia de potencia de \SI{22}{\Omega} y \SI{3}{W}, con un sensor LM35 y un TIP120 como interruptor. El segundo regula la velocidad de un micromotorreductor N20 de \SI{3}{V} y \SI{750}{RPM} con encoder, accionado por un driver DRV8833. Los dos sistemas usan los dos canales de una misma fuente de laboratorio: \SI{8}{V} para la resistencia, por debajo del límite de \SI{8.12}{V} que impone su potencia, y \SI{3}{V} para el motor, su voltaje nominal. En LTspice, a \SI{100}{\%} de ciclo de trabajo, la resistencia disipa \SI{2.40}{W} y el transistor \SI{0.25}{W}, por debajo de sus límites y sin disipador. Los parámetros de las dos plantas son supuestos y se reemplazarán con las mediciones del laboratorio.
+\end{resumenbox}
+\end{titlepage}
+
+\twocolumn
+
+% ===========================================================================
+\section{Objetivos}
+% ===========================================================================
+\subsection{Objetivo general}
+Implementar y analizar controladores PID mediante instrumentación virtual para regular la temperatura de una resistencia de potencia y la velocidad de un motor DC con encoder, usando señales PWM generadas por un ESP32 y una interfaz en Python.
+
+\subsection{Objetivos específicos}
+\begin{itemize}
+\item Regular el calor producido por una resistencia de potencia con una señal PWM aplicada a un transistor TIP120.
+\item Mantener la temperatura en una referencia elegida por el usuario entre \SI{30}{^\circ C} y \SI{35}{^\circ C}, midiéndola con un sensor LM35.
+\item Mantener la velocidad de un micromotorreductor N20 en una referencia elegida por el usuario, midiéndola con su encoder y accionándolo con un driver DRV8833.
+\item Comparar el sistema térmico y el electromecánico en tiempo de respuesta, sobreimpulso, error estacionario, estabilidad y efecto de $K_p$, $K_i$ y $K_d$.
+\item Diseñar una interfaz única que permita elegir referencias y ganancias, visualizar las señales en tiempo real y registrar los datos.
+\end{itemize}
+
+% ===========================================================================
+\section{Teoría}
+% ===========================================================================
+\subsection{Sensores de temperatura}
+\paragraph{Termistor NTC.} Es un semiconductor cuya resistencia disminuye al aumentar la temperatura: el calor genera más portadores de carga y la resistencia eléctrica baja. La relación es no lineal y aproximadamente exponencial (Fig.~\ref{fig:termistor}), y se describe con la ecuación de Steinhart--Hart~\cite{steinhart}:
+\begin{equation}
+\frac{1}{T}=A+B\ln R_T+C\left(\ln R_T\right)^3,
+\label{eq:termistor}
+\end{equation}
+donde $T$ es la temperatura absoluta en kelvin, $R_T$ la resistencia en ohmios, y $A$, $B$ y $C$ son coeficientes propios de cada sensor, que se determinan calibrándolo con tres valores conocidos de resistencia y temperatura. Como el microcontrolador no mide resistencia sino voltaje, el termistor se coloca en un divisor de tensión con una resistencia de referencia $R_{ref}$:
+\begin{equation}
+R_T=R_{ref}\,\frac{V_{cc}-V_{out}}{V_{out}}.
+\label{eq:rt}
+\end{equation}
+La temperatura se obtiene midiendo $V_{out}$, calculando $R_T$ con la Ec.~\eqref{eq:rt} y aplicando la Ec.~\eqref{eq:termistor}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{ntc_curva.png}
+\caption{Resistencia de un termistor NTC en función de la temperatura.}
+\label{fig:termistor}
+\end{figure}
+
+\paragraph{LM35.} Es un circuito integrado cuya operación se basa en que el voltaje base-emisor de un transistor polarizado con corriente constante varía con la temperatura, a razón de cerca de \SI{-2}{mV/^\circ C}. Su circuito interno, con el principio de la referencia de brecha de banda, entrega un voltaje lineal y calibrado de fábrica~\cite{lm35}:
+\begin{equation}
+T\,[^\circ\mathrm{C}]=\frac{V_{out}\,[\mathrm{mV}]}{\SI{10}{mV/^\circ C}}.
+\label{eq:temperatura}
+\end{equation}
+
+\begin{table}[H]
+\centering
+\caption{Comparación de los sensores de temperatura~\cite{steinhart,lm35}.}
+\label{tab:sensores}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.5cm} L L@{}}
+\toprule
+\encabezado & Termistor NTC & LM35 \\
+\midrule
+Señal & Resistencia; voltaje con divisor & Voltaje, \SI{10}{mV/^\circ C} \\
+Ventajas & Bajo costo, alta sensibilidad, tamaño pequeño, baja inercia térmica, robusto & Lineal, calibrado de fábrica, consumo de \SI{60}{\mu A} con autocalentamiento muy bajo \\
+Límites & No lineal, requiere calibración y cálculo, autocalentamiento & Señal pequeña y sensible al ruido; requiere polarización dual para $T<\SI{0}{^\circ C}$ \\
+Conversión & Ecs.~\eqref{eq:rt} y~\eqref{eq:termistor}, con calibración & Ec.~\eqref{eq:temperatura}, sin calibración \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Se elige el LM35: no requiere caracterización ni cálculos adicionales, corresponde al circuito de la guía~\cite{guia} y su autocalentamiento es menor de \SI{0.1}{^\circ C}~\cite{lm35}. Su señal es pequeña, de solo \SI{50}{mV} en el rango de control, lo que se compensa con la atenuación de \SI{0}{dB} del ADC y con un buen trazado de tierra (Sec.~\ref{sec:lm35}). Opera desde \SI{4}{V}, así que se alimenta con la salida de \SI{5}{V} de la tarjeta ESP32.
+
+\subsection{Etapa de potencia: TIP120 como interruptor}
+\label{sec:tip}
+Esta etapa aísla la señal débil del microcontrolador y suministra la corriente que requiere la resistencia. Para maximizar la eficiencia, el transistor no opera en su región lineal: alterna entre corte (corriente nula) y saturación según la señal PWM.
+
+Se usa el TIP120 en lugar del TIP122 de la guía, porque es el disponible. Los dos comparten hoja de datos y solo difieren en el voltaje máximo colector-emisor, \SI{60}{V} frente a \SI{100}{V}~\cite{tip122}, que no importa con una fuente de \SI{8}{V}. El TIP120 integra dos transistores NPN en configuración Darlington: el emisor del primero alimenta la base del segundo y sus colectores están unidos. Al ser un dispositivo controlado por corriente, una pequeña corriente de base habilita una corriente mucho mayor entre colector y emisor. Su ganancia es $h_{FE}\ge1000$ a \SI{0.5}{A} y su corriente máxima es de \SI{5}{A}~\cite{tip122}.
+
+Su principal limitación es que en saturación $V_{CE}$ no puede ser menor que el $V_{BE}$ del segundo transistor más el $V_{CE,sat}$ del primero. Según la hoja de datos, $V_{CE,sat}$ es de \SI{2}{V} como máximo a \SI{3}{A} y cerca de \SI{0.75}{V} a la corriente de esta práctica (\SI{0.33}{A}, Fig.~11 de~\cite{tip122}). La potencia en conducción, promediada con el ciclo de trabajo $D$, es
+\begin{equation}
+P_{TIP}=V_{CE,sat}\,I_C\,D.
+\label{eq:ptip}
+\end{equation}
+Un MOSFET de nivel lógico tendría menos pérdidas, pero aquí el TIP120 disipa poco (Sec.~\ref{sec:simtip}), corresponde al circuito de la guía y funciona con los \SI{3.3}{V} del ESP32, por lo que se mantiene.
+
+\subsection{Modulación por ancho de pulso}
+Con $t_{on}$ el tiempo en alto y $T_{PWM}$ el período, $D=t_{on}/T_{PWM}$. La potencia promedio en una resistencia $R_H$ alimentada desde $V_2$ es
+\begin{equation}
+\overline{P}_R=D\,\frac{(V_2-V_{CE,sat})^2}{R_H}.
+\label{eq:pr}
+\end{equation}
+Como la constante térmica de la resistencia es mucho mayor que el período del PWM, la temperatura responde al promedio y no a cada pulso. Por eso bastan de \SI{10}{Hz} a \SI{20}{Hz}, como pide la guía~\cite{guia}.
+
+\subsection{Motor DC con caja reductora y encoder}
+Se usará un micromotorreductor JGA12-N20 de \SI{3}{V} y \SI{750}{RPM} (Tabla~\ref{tab:motor}), que integra la conversión de energía eléctrica en movimiento, la reducción de velocidad y la medición con el encoder. Es de la misma familia que el sugerido por la guía (\SI{3}{V}, \SI{250}{RPM}), con una reducción menor~\cite{guia}.
+
+\paragraph{Motor.} Se basa en la fuerza de Lorentz sobre un conductor con corriente en un campo magnético:
+\begin{equation}
+\vec F=I\,(\vec L\times\vec B),
+\label{eq:fuerza}
+\end{equation}
+donde $I$ es la corriente en el bobinado del rotor, $\vec L$ el vector longitud del conductor y $\vec B$ el campo de los imanes permanentes del estator. La fuerza tangencial sobre cada lado de la espira produce el par que hace girar el eje. En estado estacionario~\cite{chapman},
+\begin{equation}
+\omega\approx\frac{V_{motor}-I_aR_a}{K_e},
+\label{eq:omega}
+\end{equation}
+con $I_a$ la corriente de armadura (crece con la carga), $R_a$ la resistencia del bobinado y $K_e$ la constante de fuerza contraelectromotriz en $\mathrm{V\cdot s/rad}$. La velocidad es proporcional al voltaje promedio, y este al ciclo de trabajo del PWM.
+
+\begin{table}[H]
+\centering
+\caption{Micromotorreductor N20 de \SI{3}{V} y \SI{750}{RPM}. Datos de la ficha de un modelo equivalente~\cite{motor}; la reducción, los pulsos y los colores se verifican antes de conectar.}
+\label{tab:motor}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.5cm} L@{}}
+\toprule
+\encabezado Parámetro & Valor \\
+\midrule
+Voltaje / velocidad & \SI{3}{V} / \SI{750}{RPM} en vacío \\
+Reducción & 10:1 (\SI{7500}{RPM} en el motor) \\
+Corriente en vacío / bloqueo & $\le\SI{18}{mA}$ / \SI{0.2}{A} \\
+Encoder & Hall, 7 pulsos por vuelta del motor, canales A y B, alimentación de \SI{3.3}{V} o \SI{5}{V} \\
+Cables del motor & Rojo ($+$) y blanco ($-$) \\
+Cables del encoder & Negro (VCC), azul (GND), amarillo y verde (A y B) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Caja reductora.} Los motores DC giran rápido y con poco par. Un tren de engranajes de relación $r$ divide la velocidad por $r$ y multiplica el par por cerca de $r$ en el eje de salida.
+
+\paragraph{Encoder.} Es un encoder magnético de cuadratura en el eje del motor, antes de la reducción. Un disco con polos norte y sur gira frente a dos sensores Hall desfasados, que entregan dos señales digitales (A y B) con un desfase de \SI{90}{^\circ}. La frecuencia de los pulsos da la velocidad, y el canal que se adelanta indica el sentido de giro. La velocidad del eje de salida es~\cite{guia}
+\begin{equation}
+\mathrm{RPM}=\frac{N_{pulsos}}{N_{pulsos/vuelta}}\cdot\frac{60}{\Delta t},
+\label{eq:rpm}
+\end{equation}
+donde $N_{pulsos/vuelta}$ engloba la resolución del encoder, la relación $r$ y los flancos contados.
+
+\subsection{Driver DRV8833}
+\label{sec:drv}
+Un puente H son cuatro interruptores que aplican la fuente al motor en cualquiera de las dos polaridades. El DRV8833 integra dos puentes H con MOSFET de canal N y se controla con dos entradas lógicas por puente (Tabla~\ref{tab:drv}). Así permite regular la velocidad con PWM y, si se desea, invertir el giro intercambiando la lógica de las entradas~\cite{drv8833}.
+
+\begin{table}[H]
+\centering
+\caption{Control de un puente del DRV8833~\cite{drv8833}. La fila resaltada es la configuración recomendada por la guía.}
+\label{tab:drv}
+\small
+\begin{tabular}{ccl}
+\toprule
+\encabezado xIN1 & xIN2 & Función \\
+\midrule
+0 & 0 & Libre (\emph{coast}) \\
+1 & 0 & Adelante \\
+0 & 1 & Reversa \\
+1 & 1 & Freno \\
+\rowcolor{verdeclaro!20} PWM & 0 & Adelante, decaimiento rápido \\
+1 & PWM & Adelante, decaimiento lento \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+En decaimiento rápido la corriente se descarga por los diodos internos durante el tiempo apagado, y en lento el bobinado queda en corto. Se inicia con la configuración de la guía, IN1 = PWM e IN2 = 0, en un solo sentido~\cite{guia}. Como el N20 consume muy poca corriente, en decaimiento rápido esta puede anularse antes de que termine el tiempo apagado, y entonces la velocidad deja de ser proporcional a $D$. Si el ensayo escalón muestra esa no linealidad, se pasa a decaimiento lento (IN1 = 1 e IN2 = PWM, con el ciclo de trabajo invertido), en el que el voltaje promedio es exactamente $D\cdot\mathrm{VM}$.
+
+\begin{resumenbox}{Voltaje del motor}
+\small
+El rango de operación de VM es de \SI{2.7}{V} a \SI{10.8}{V}~\cite{drv8833}. El motor de \SI{3}{V} cabe en este rango, así que se alimenta a su voltaje nominal, $\mathrm{VM}=\SI{3}{V}$, desde el segundo canal de la fuente, y el PWM usa todo el rango de \SI{0}{\%} a \SI{100}{\%}. \textbf{No se conecta a la fuente de \SI{8}{V}:} recibiría pulsos de 2.7 veces su voltaje nominal, y un error del software que dejara $D=\SI{100}{\%}$ lo dañaría.
+\end{resumenbox}
+
+\vspace{4pt}
+Otros datos relevantes~\cite{drv8833}: \SI{1.5}{A} RMS y \SI{2}{A} pico por puente (encapsulado PWP), protección por sobrecorriente desde \SI{2}{A}, bloqueo por bajo voltaje y apagado térmico. Las entradas reconocen el nivel alto desde \SI{2}{V} y nSLEEP desde \SI{2.5}{V}, así que son compatibles con \SI{3.3}{V}.
+
+\subsection{Control PID}
+\label{sec:pid}
+El error es la diferencia entre la referencia y la medida: $e(t)=T_R-T(t)$ para la temperatura y $e(t)=\mathrm{RPM}_R-\mathrm{RPM}(t)$ para el motor. La señal de control es~\cite{astrom,guia}
+\begin{equation}
+u(t)=K_pe(t)+K_i\int_0^t e(\tau)\,d\tau+K_d\frac{de(t)}{dt},
+\label{eq:pid}
+\end{equation}
+y se convierte en un ciclo de trabajo limitado entre \SI{0}{\%} y \SI{100}{\%}.
+
+\begin{itemize}
+\item $K_p$ reduce el tiempo de subida, pero por sí sola no elimina el error estacionario.
+\item $K_i$ elimina el error estacionario; en exceso produce sobreimpulso y oscilaciones.
+\item $K_d$ amortigua la respuesta; en exceso amplifica el ruido de la medición.
+\end{itemize}
+
+\paragraph{Forma discreta.} El computador no resuelve la Ec.~\eqref{eq:pid} de forma continua. Cada período $T_s$ toma una muestra $y_k$ de la medida, calcula el error $e_k=r_k-y_k$, actualiza la salida y la mantiene constante hasta la siguiente muestra. Para esto, cada término se aproxima así:
+\begin{align}
+I_k&=I_{k-1}+K_iT_se_k,\\
+D_k&=\frac{T_fD_{k-1}-K_d(y_k-y_{k-1})}{T_f+T_s},\label{eq:pidD}\\
+u_k&=\mathrm{sat}\left(K_pe_k+I_k+D_k\right).
+\label{eq:pidd}
+\end{align}
+\begin{itemize}
+\item \textbf{Término proporcional.} Se evalúa directamente con el error actual y no requiere memoria.
+\item \textbf{Término integral.} Es una suma de rectángulos: a la integral acumulada se le suma el área del último intervalo, $e_kT_s$. Solo se guarda el valor anterior $I_{k-1}$.
+\item \textbf{Término derivativo.} La derivada se aproxima con la diferencia $(y_k-y_{k-1})/T_s$. Se calcula sobre $-y$ y no sobre $e$: con referencia constante son iguales, pero así un cambio brusco de $r$ no produce un pico en la salida. Como esa diferencia amplifica el ruido de la medida, se pasa por un filtro pasabajas de primer orden, $T_f\dot D+D=-K_d\dot y$, con $T_f=K_d/(5K_p)$. La Ec.~\eqref{eq:pidD} resulta de discretizar este filtro.
+\item \textbf{Saturación.} La función $\mathrm{sat}$ limita la salida al rango permitido: de \SI{0}{\%} a \SI{40}{\%} en el lazo térmico (Sec.~\ref{sec:seguridad}) y de \SI{0}{\%} a \SI{100}{\%} en el motor. Ese es el ciclo de trabajo $D$ que se envía al ESP32.
+\item \textbf{Anti-windup.} Si la salida está saturada y el error sigue empujando en el mismo sentido, la integral crecería sin ningún efecto sobre la planta, y después tardaría en descargarse, lo que causa sobreimpulso. Por eso, en esas muestras $I_k$ no se actualiza (integración condicional).
+\end{itemize}
+
+El período $T_s$ debe ser pequeño frente a $\tau$, típicamente $T_s\le\tau/10$, para que estas aproximaciones sean válidas. En el lazo térmico sobra margen. En el motor no es posible: el rotor del N20 tiene tan poca inercia que se supone $\tau\approx\SI{20}{ms}$, y un período menor que \SI{50}{ms} empeora la resolución de la velocidad (Sec.~\ref{sec:motor}), porque se cuentan menos pulsos en cada ventana. Por eso, el motor alcanza cada nueva velocidad dentro de un solo período, y lo que limita el lazo es el retardo del muestreo, que se incluye en $\theta$.
+
+\paragraph{Sintonía.} Las ganancias se calculan a partir de un modelo de la planta y no por tanteo. Cada planta se aproxima con un modelo de primer orden con retardo,
+\begin{equation}
+G(s)=\frac{Y(s)}{D(s)}=\frac{K\,e^{-\theta s}}{\tau s+1},
+\end{equation}
+donde $K$ es el cambio final de la salida por cada \SI{1}{\%} de PWM, $\tau$ indica qué tan rápido responde y $\theta$ es el tiempo muerto. Estos parámetros se obtienen de un ensayo escalón en lazo abierto: se fija un ciclo de trabajo, se espera el equilibrio, se aplica un escalón $\Delta D$ y se registra $y(t)$. Si la salida cambia en total $\Delta y$, entonces $K=\Delta y/\Delta D$, $\theta$ es el tiempo hasta que $y$ empieza a cambiar, y $\tau$ es el tiempo adicional hasta alcanzar el \SI{63}{\%} de $\Delta y$. El escalón debe quedar en la región de operación: por encima de la zona muerta en el motor y sin pasar de \SI{45}{^\circ C} en la resistencia.
+
+Con el modelo se aplican las reglas SIMC~\cite{skogestad}, que buscan que el lazo cerrado responda como un sistema de primer orden con constante de tiempo $\tau_c$, después del retardo $\theta$:
+\begin{gather}
+K_p=\frac{\tau}{K(\tau_c+\theta)},\qquad T_i=\min\left[\tau,\,4(\tau_c+\theta)\right],\\
+K_i=K_p/T_i,\qquad K_d=K_p\,\theta/2.
+\label{eq:simc}
+\end{gather}
+\begin{itemize}
+\item $\tau_c$ es el único parámetro de ajuste. Un valor pequeño da una respuesta rápida pero agresiva y sensible a los errores del modelo. El valor $\tau_c=\theta$ es un buen compromiso; aquí se toma $\tau_c\approx2\theta$, porque los modelos son aún supuestos.
+\item $K_p$ es inversa a $K$, porque una planta con mucha ganancia necesita menos acción de control, y crece con $\tau$, porque una planta lenta tolera más ganancia.
+\item $T_i=\tau$ cancela el polo de la planta. El límite $4(\tau_c+\theta)$ evita que el rechazo de perturbaciones sea muy lento en plantas lentas como la térmica.
+\item En el motor, como $\tau<\theta$, $K_p$ resulta muy pequeño y el controlador es casi integral, que es lo que recomiendan estas reglas cuando domina el retardo~\cite{skogestad}.
+\item $K_d$ compensa parte del retardo. Es opcional, y se empieza con $K_d=0$.
+\end{itemize}
+
+En el laboratorio se ajusta sobre este punto de partida: si hay sobreimpulso u oscilación, se aumenta $\tau_c$ o se reduce $K_i$; si la respuesta es lenta, se reduce $\tau_c$; si el PWM es muy ruidoso, se reduce $K_d$. En cada caso se registra la respuesta para analizar el efecto de cada constante.
+
+\paragraph{Dos plantas distintas.} La térmica responde en minutos por su inercia y no se puede enfriar activamente, porque $D\ge0$. El motor responde en centésimas de segundo, y su medición tiene ruido por cuantización, vibraciones y fricción. El mismo controlador requiere entonces ganancias y períodos de muestreo muy diferentes.
+
+% ===========================================================================
+\section{Diagrama de bloques y solución}
+\label{sec:bloques}
+% ===========================================================================
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\linewidth]{diagrama_bloques.png}
+\caption{Diagrama de bloques de la solución. Los números corresponden a la explicación del texto.}
+\label{fig:bloques}
+\end{figure*}
+
+La Fig.~\ref{fig:bloques} muestra la solución. El computador ejecuta el control y la interfaz. El ESP32 solo genera las señales y adquiere las medidas, como pide la guía~\cite{guia}. Los dos lazos comparten el mismo computador, el mismo ESP32 y la misma fuente, y se inician y detienen por separado. La fuente de laboratorio usa sus dos canales: \SI{8}{V} para la resistencia, por debajo de $V_{2,\max}=\SI{8.12}{V}$ (Sec.~\ref{sec:simtip}), y \SI{3}{V} para el motor (Sec.~\ref{sec:drv}). El ESP32 se alimenta por USB. Como los canales de la fuente son flotantes, sus negativos se unen entre sí y con el GND del ESP32, como exige la guía. La Fig.~\ref{fig:lazo} muestra la estructura de control común.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Stealth, font=\footnotesize,
+  bl/.style={draw=verdeunal, fill=verdeunal!8, rounded corners=2pt, minimum height=0.75cm, align=center, inner sep=3pt},
+  sm/.style={draw=verdeunal, circle, inner sep=0pt, minimum size=0.36cm}]
+  \node (r) at (0,0) {$r$};
+  \node[sm, right=0.3cm of r] (s) {};
+  \node[bl, right=0.35cm of s] (c) {PID};
+  \node[bl, right=0.35cm of c] (d) {Sat.\ y\\PWM};
+  \node[bl, right=0.35cm of d] (p) {Planta\\$G(s)$};
+  \node[right=0.4cm of p] (y) {$y$};
+  \node[bl, below=0.3cm of d] (h) {Sensor y conversión};
+  \draw[->] (r) -- (s); \draw[->] (s) -- node[above]{$e$} (c); \draw[->] (c) -- node[above]{$u$} (d);
+  \draw[->] (d) -- node[above]{$D$} (p); \draw[->] (p) -- (y);
+  \draw[->] ($(p.east)+(0.2,0)$) |- (h); \draw[->] (h) -| node[pos=0.9, left]{$-$} (s);
+\end{tikzpicture}
+\caption{Estructura común a los dos lazos. $y$ es $T$ o RPM.}
+\label{fig:lazo}
+\end{figure}
+
+\subsection{Explicación de los bloques}
+\paragraph{Computador.}
+\begin{description}[leftmargin=0pt, itemsep=1pt]
+\item[1. Puerto serial.] Intercambia tramas de texto con el ESP32 a \SI{115200}{baud} con \texttt{pyserial}: el ESP32 envía \texttt{t,mV,cuentas} cada \SI{50}{ms}, y el computador responde \texttt{D\_T,D\_M}. Una trama de 20 bytes tarda $\approx\SI{2}{ms}$, poco frente a $T_s$.
+\item[2. Conversión.] Para la temperatura aplica la Ec.~\eqref{eq:temperatura} sobre el promedio de las tramas de cada segundo. Para el motor aplica la Ec.~\eqref{eq:rpm} a las cuentas de cada ventana de \SI{50}{ms}.
+\item[3. Comparador y PID.] Hay una instancia independiente para cada lazo (Ec.~\ref{eq:pidd}), con $T_s=\SI{1}{s}$ en temperatura y \SI{50}{ms} en velocidad. El período térmico es mucho menor que $\tau$, y el del motor es mayor, por la resolución del encoder (Sec.~\ref{sec:pid}).
+\item[4. Interfaz.] Permite elegir referencias y ganancias y muestra las señales (Sec.~\ref{sec:interfaz}).
+\end{description}
+
+\paragraph{Adquisición.}
+\begin{description}[leftmargin=0pt, itemsep=1pt]
+\item[5. ESP32.] Es la tarjeta de la práctica 1, así que no se compra otra. Usa tres periféricos que trabajan sin carga para el procesador~\cite{esp32ds,espidf}: LEDC para los dos PWM (\SI{15}{Hz} con 13 bits y \SI{20}{kHz} con 10 bits, fuera del rango audible), ADC1 con atenuación de \SI{0}{dB} para el LM35~\cite{arduinoesp32} y PCNT para el encoder.
+\end{description}
+
+\paragraph{Lazo de temperatura.}
+\begin{description}[leftmargin=0pt, itemsep=1pt]
+\item[6. Etapa de potencia.] Convierte la señal PWM de \SI{3.3}{V} en pulsos de \SI{0.33}{A} desde la fuente de \SI{8}{V}.
+\item[7--8. Resistencia y masa térmica.] La potencia de la Ec.~\eqref{eq:pr} calienta la resistencia, y su capacidad térmica integra los pulsos.
+\item[9. Sensor LM35.] Se fija con la cara plana del encapsulado contra el cuerpo de la resistencia, con pasta térmica y cinta de aluminio. Un mal contacto aumentaría el retardo $\theta$ y limitaría las ganancias.
+\item[10. Filtro RC.] Aísla la salida del LM35 de la capacitancia y atenúa el ruido antes del ADC (Sec.~\ref{sec:lm35}).
+\end{description}
+
+\paragraph{Lazo de velocidad.}
+\begin{description}[leftmargin=0pt, itemsep=1pt]
+\item[11. Driver.] Aplica los \SI{3}{V} del segundo canal al motor con el ciclo de trabajo pedido y lo protege contra sobrecorriente.
+\item[12--13. Motor y reductora.] Convierten el voltaje promedio en velocidad del eje de salida (Ec.~\ref{eq:omega}).
+\item[14. Encoder.] Se alimenta con \SI{3.3}{V} para que sus salidas sean compatibles con el ESP32 sin adaptar niveles. Su cable negro es el VCC y no la tierra, al contrario de la convención usual, así que se verifica antes de conectarlo. En las dos entradas se activan las resistencias de \emph{pull-up} internas del ESP32, por si las salidas son de colector abierto. Contar los dos canales en los dos flancos da cuatro veces más cuentas que un solo canal, lo que con este motor es necesario para tener una resolución útil (Sec.~\ref{sec:motor}).
+\end{description}
+
+\subsection{Seguridad en el software}
+\label{sec:seguridad}
+Como el calefactor podría superar \SI{100}{^\circ C} a plena potencia, el PWM térmico se limita a $D_{\max}=\SI{40}{\%}$ y se apaga si $T>\SI{45}{^\circ C}$. También se apaga si $V_{out}$ sale de \SIrange{0.15}{0.60}{V}, lo que indica una falla del sensor, y si con $D_{\max}$ la temperatura no sube al menos \SI{1}{^\circ C} en \SI{60}{s}, lo que indica que el LM35 se soltó de la resistencia. En el motor, si con $D>\SI{30}{\%}$ no llegan cuentas durante \SI{1}{s}, el PWM se apaga, porque el eje está bloqueado o el encoder desconectado. Además, el ESP32 pone en cero ambos PWM si deja de recibir comandos durante \SI{0.5}{s}, y el botón de emergencia los apaga de inmediato.
+
+\subsection{Procedimiento de puesta a punto}
+\begin{enumerate}
+\item Verificar el LM35 a temperatura ambiente: comparar $V_{out}$ medido con multímetro, la lectura del ADC y un termómetro.
+\item Identificar los cables del encoder con la Tabla~\ref{tab:motor} y el multímetro, alimentarlo con \SI{3.3}{V}, girar a mano el eje de salida varias vueltas y dividir las cuentas de PCNT entre las vueltas, para obtener $N_{pulsos/vuelta}$ y confirmar la reducción.
+\item Medir $R_a$ con el multímetro y verificar la corriente de bloqueo estimada (Sec.~\ref{sec:motor}).
+\item Aplicar escalones de $D$ en lazo abierto a cada planta y ajustar $K$, $\tau$ y $\theta$.
+\item Calcular las ganancias (Ec.~\ref{eq:simc}), probar P, PI y PID, y registrar la respuesta de cada uno.
+\end{enumerate}
+
+\subsection{Diseño de la interfaz de usuario}
+\label{sec:interfaz}
+Se propone una única ventana en Python con Tkinter y Matplotlib (Fig.~\ref{fig:interfaz}). El control corre en un hilo aparte, para que el dibujo a \SI{5}{Hz} no altere $T_s$. Cada lazo tiene su panel de referencia, ganancias y botones, y hay un selector del sistema activo. A la derecha, una lista muestra numéricamente las características del sistema seleccionado y cambia con el selector:
+\begin{itemize}
+\item \textbf{Medición:} valor medido, objetivo, error y señal del sensor ($V_{out}$ del LM35 o cuentas del encoder).
+\item \textbf{Actuación:} ciclo de trabajo y, calculados a partir de él, la corriente, la potencia y el voltaje promedio en la resistencia (Tabla~\ref{tab:simtip}) o el voltaje promedio en el motor.
+\item \textbf{Respuesta:} tiempo de subida, tiempo de establecimiento, sobreimpulso y error estacionario del último escalón.
+\item \textbf{Control:} $K_p$, $K_i$, $K_d$, $T_s$ y estado del lazo.
+\end{itemize}
+Cada muestra se guarda en un CSV con tiempo, referencia, medida, error, ciclo de trabajo y ganancias, para comparar las dos plantas después.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\linewidth]{interfaz_propuesta.png}
+\caption{Maqueta de la interfaz propuesta. Las curvas y los valores de la lista son datos de la simulación de la Sec.~\ref{sec:simpid}, no mediciones.}
+\label{fig:interfaz}
+\end{figure*}
+
+% ===========================================================================
+\section{Circuitos y simulaciones}
+% ===========================================================================
+\subsection{Circuito de control de temperatura}
+\label{sec:simtip}
+La Fig.~\ref{fig:circuito} es el circuito de la Fig.~1 de la guía~\cite{guia}. La única diferencia es que el LM35 se alimenta con \SI{5}{V} en lugar de \SI{6}{V}, y que se agrega un filtro RC a su salida.
+
+\paragraph{Cálculo de $V_2$.} A $D=\SI{100}{\%}$ y con el transistor como interruptor ideal (corto circuito), toda la fuente cae en la resistencia:
+\begin{equation}
+V_{2,\max}=\sqrt{P_{\max}R_H}=\sqrt{(\SI{3}{W})(\SI{22}{\Omega})}=\SI{8.12}{V}.
+\end{equation}
+Se elige $V_2=\SI{8}{V}$. En el caso ideal, $I=V_2/R_H=\SI{0.364}{A}$ y $P_R=\SI{2.91}{W}$. Con el transistor real ($V_{CE,sat}\approx\SI{0.75}{V}$), la corriente en conducción es
+\begin{equation}
+I_{on}=\frac{V_2-V_{CE,sat}}{R_H}=\SI{0.330}{A}.
+\end{equation}
+Además, la corriente de base con PWM de \SI{5}{V} y $V_{BE,sat}\approx\SI{1.37}{V}$ es $I_B=(5-1.37)\,\mathrm{V}/\SI{1}{\kohm}=\SI{3.63}{mA}$. La ganancia forzada $I_{on}/I_B=91$ es mucho menor que $h_{FE}\ge1000$, de modo que el transistor satura: el valor de \SI{1}{\kohm} de la guía se conserva.
+
+\begin{figure}[H]
+\centering
+\begin{circuitikz}[american, scale=0.76, transform shape, font=\small]
+  % Etapa de potencia
+  \node[npn, anchor=B] (Q) at (2.4,0) {};
+  \node[right, align=left] at (Q.east) {\small TIP120};
+  \draw (0,0) node[left, align=right]{PWM\\GPIO25} to[R, l=$R_b$, o-] (Q.B);
+  \draw (Q.E) node[ground]{};
+  \draw (Q.C) to[R, l_=$R_H$, -] ++(0,2.1) node[vcc]{$V_2=\SI{8}{V}$};
+  % LM35 y filtro
+  \draw (5.0,-0.55) rectangle (6.2,0.55); \node at (5.6,0) {LM35};
+  \draw (5.6,0.55) -- ++(0,0.35) node[vcc]{$\SI{5}{V}$};
+  \draw (5.6,-0.55) -- ++(0,-0.35) node[ground]{};
+  \draw (6.2,0) to[R, l=$R_f$] (7.9,0) coordinate(F);
+  \draw (F) to[C, l=$C$, *-] (7.9,-1.7) node[ground]{};
+  \draw (F) to[short, -o] (8.9,0) node[above]{GPIO34};
+\end{circuitikz}
+\caption{Control de temperatura. $R_b=\SI{1}{\kohm}$, $R_H=\SI{22}{\Omega}$ (\SI{3}{W}), $R_f=\SI{2.2}{\kohm}$, $C=\SI{100}{nF}$.}
+\label{fig:circuito}
+\end{figure}
+
+\paragraph{Simulación.} Se simuló en LTspice~\cite{ltspice}, con PWM de \SI{5}{V} y \SI{15}{Hz}. Como no se encontró un modelo SPICE del fabricante, se usó un subcircuito Darlington con los resistores internos de la hoja de datos (\SI{8}{\kohm} y \SI{120}{\Omega}), ajustado a sus curvas: da $V_{CE,sat}=\SI{0.76}{V}$ y $V_{BE,sat}=\SI{1.38}{V}$ a \SI{0.33}{A} con $I_C/I_B=250$, frente a \SI{0.75}{V} y \SI{1.37}{V} leídos de la Fig.~11 de~\cite{tip122}. Como esas curvas son comunes a TIP120, TIP121 y TIP122, el modelo vale para el TIP120. La Fig.~\ref{fig:simtip} y la Tabla~\ref{tab:simtip} presentan los resultados, promediados sobre cuatro períodos.
+
+\begin{table}[H]
+\centering
+\caption{Valores promedio simulados con $V_2=\SI{8}{V}$. $I_Q$ es la corriente de colector del transistor, igual a la de la resistencia.}
+\label{tab:simtip}
+\small
+\begin{tabular}{ccccc}
+\toprule
+\encabezado $D$ & $I_Q=I_R$ & $P_R$ & $P_Q$ & $V_R$ \\
+\encabezado (\%) & (mA) & (W) & (mW) & (V) \\
+\midrule
+10 & 33.1 & 0.240 & 24.6 & 0.727 \\
+30 & 99.2 & 0.721 & 73.8 & 2.182 \\
+50 & 165.3 & 1.202 & 122.9 & 3.636 \\
+70 & 231.4 & 1.683 & 172.1 & 5.090 \\
+100 & 330.5 & 2.404 & 245.8 & 7.272 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Todas las magnitudes crecen linealmente con $D$, como predicen las Ecs.~\eqref{eq:ptip} y~\eqref{eq:pr}. El error respecto al cálculo se evalúa con
+\begin{equation}
+\varepsilon=\frac{|x_{sim}-x_{calc}|}{|x_{calc}|}\times\SI{100}{\%}.
+\end{equation}
+
+\begin{table}[H]
+\centering
+\caption{Comparación a $D=\SI{100}{\%}$. $P_Q$ incluye la potencia en la base.}
+\label{tab:error}
+\small
+\begin{tabular}{lccc}
+\toprule
+\encabezado Magnitud & Calculado & Simulado & $\varepsilon$ (\%) \\
+\midrule
+$I_R$ & \SI{329.5}{mA} & \SI{330.5}{mA} & 0.3 \\
+$I_B$ & \SI{3.63}{mA} & \SI{3.58}{mA} & 1.4 \\
+$V_R$ & \SI{7.25}{V} & \SI{7.27}{V} & 0.3 \\
+$P_R$ & \SI{2.39}{W} & \SI{2.40}{W} & 0.6 \\
+$P_Q$ & \SI{0.252}{W} & \SI{0.246}{W} & 2.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Los errores son menores al \SI{3}{\%}. Provienen de leer $V_{CE,sat}$ con $I_C/I_B=250$, mientras que el circuito satura más profundo y el modelo da \SI{0.73}{V}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{sim_etapa_potencia.png}
+\caption{Corriente simulada en la resistencia para los cinco ciclos de trabajo (\SI{15}{Hz}, \SI{5}{V}).}
+\label{fig:simtip}
+\end{figure}
+
+\paragraph{Nivel alto real de \SI{3.3}{V}.} Se repitió la simulación con el nivel del ESP32. A $D=\SI{100}{\%}$, $I_B=\SI{1.91}{mA}$, $V_{CE}=\SI{0.75}{V}$, $I_R=\SI{329.7}{mA}$ y $P_R=\SI{2.39}{W}$: los resultados cambian menos de \SI{0.5}{\%}, y la corriente de base está muy por debajo de lo que entrega un GPIO~\cite{esp32ds}.
+
+\begin{table}[H]
+\centering
+\caption{Valores simulados a $D=\SI{100}{\%}$ frente a los límites del fabricante~\cite{tip122,drv8833}.}
+\label{tab:limites}
+\small
+\begin{tabularx}{\linewidth}{L c c}
+\toprule
+\encabezado Magnitud & Valor & Límite \\
+\midrule
+Potencia en $R_H$ & \SI{2.40}{W} & \SI{3}{W} \\
+Corriente de colector & \SI{0.33}{A} & \SI{5}{A} \\
+Corriente de base & \SI{3.6}{mA} & \SI{120}{mA} \\
+Potencia en el TIP120, sin disipador & \SI{0.25}{W} & \SI{2}{W} \\
+Temperatura de unión a $T_A=\SI{25}{^\circ C}$ & \SI{40}{^\circ C} & \SI{150}{^\circ C} \\
+Voltaje colector-emisor en corte & \SI{8}{V} & \SI{60}{V} \\
+Voltaje VM del DRV8833 & \SI{3}{V} & \SIrange{2.7}{10.8}{V} \\
+Corriente del motor bloqueado & \SI{0.2}{A} & \SI{1.5}{A} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La temperatura de unión se calculó con $R_{\theta JA}=\SI{62.5}{^\circ C/W}$~\cite{tip122}. Como la carga es casi puramente resistiva y el PWM es lento, no hacen falta diodo de protección ni disipador. La resistencia se monta separada de la protoboard, porque se calienta.
+
+\subsection{Acondicionamiento del LM35}
+\label{sec:lm35}
+En el rango de control, $V_{out}$ va de \SI{300}{mV} a \SI{350}{mV}. Con atenuación de \SI{0}{dB}, el ADC del ESP32 mide de \SI{100}{mV} a \SI{950}{mV}~\cite{arduinoesp32}, de modo que no se necesita amplificador. La lectura se hace con \texttt{analogReadMilliVolts}, que aplica la corrección de fábrica del ADC.
+\begin{itemize}
+\item \textbf{Resolución:} cerca de \SI{0.3}{mV} por código, es decir, $\Delta T\approx\SI{0.03}{^\circ C}$. Como el ruido del ADC es mayor, se promedian 64 muestras en cada lectura.
+\item \textbf{Filtro:} el LM35 solo maneja \SI{50}{pF} sin precauciones, y su hoja de datos recomienda aislar la carga con una resistencia de \SI{2}{\kohm}~\cite{lm35}. Por eso, $R_f=\SI{2.2}{\kohm}$ y $C=\SI{100}{nF}$, con $f_c=1/(2\pi R_fC)\approx\SI{720}{Hz}$.
+\item \textbf{Autocalentamiento:} menor de \SI{0.1}{^\circ C}, por su consumo de \SI{60}{\mu A}~\cite{lm35}.
+\end{itemize}
+
+\paragraph{Tierra del sensor.} Como la señal es de \SI{10}{mV/^\circ C}, el trazado de tierra importa. Se simuló en LTspice el circuito con $D=\SI{50}{\%}$ y una resistencia de retorno supuesta de \SI{50}{m\Omega}, en dos casos (Fig.~\ref{fig:simlm35}). Si el LM35 comparte retorno con el calefactor, cada pulso de \SI{0.33}{A} eleva su tierra en \SI{16.5}{mV}. El promedio pasa de \SI{330.0}{mV} a \SI{338.3}{mV}, es decir, un error de \SI{0.83}{^\circ C}. El filtro no lo corrige, porque el rizado es de \SI{15}{Hz} y tiene valor medio. Por eso, el emisor del TIP120 va directo a la fuente, el GND del LM35 va al GND del ESP32, y las tierras se unen en un solo punto.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{sim_filtro_lm35.png}
+\caption{Voltaje simulado en el ADC con el LM35 a \SI{33}{^\circ C}, con $D=\SI{50}{\%}$.}
+\label{fig:simlm35}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{sim_lazos_pid.png}
+\caption{Respuesta simulada de ambos lazos con P, PI y PID. Las plantas son supuestas. Las escalas de tiempo difieren en un factor de 360.}
+\label{fig:simpid}
+\end{figure*}
+
+\subsection{Circuito del motor}
+\label{sec:motor}
+La Fig.~\ref{fig:motor} muestra las conexiones. La guía no pide simular este circuito, así que se dimensiona por cálculo.
+
+\paragraph{Velocidades.} Con $\mathrm{VM}=\SI{3}{V}$ y $D=\SI{100}{\%}$, el motor gira a \SI{750}{RPM} en vacío. La referencia se limita a \SIrange{150}{600}{RPM}, para dejar margen de control por arriba y evitar por abajo la zona muerta por fricción.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\footnotesize, >=Stealth,
+  chip/.style={draw=grisunal, fill=grisunal!8, rounded corners=2pt, align=center}]
+  \node[chip, minimum height=3.1cm, minimum width=1.4cm] (E) at (0,0) {ESP32};
+  \node[chip, minimum height=2.0cm, minimum width=2.3cm] (D) at (3.05,0.55) {};
+  \node[anchor=north] at (D.north) {DRV8833};
+  \node[chip, minimum height=1.05cm, minimum width=1.4cm] (M) at (6.0,0.65) {Motor};
+  \node[chip, minimum height=0.95cm, minimum width=1.4cm] (H) at (6.0,-1.05) {Encoder};
+  \draw[very thick, grisunal] (M) -- (H);
+  % Control
+  \draw[->] (E.east |- 0,0.75) -- node[above]{\scriptsize GPIO26} (D.west |- 0,0.75) node[right]{\scriptsize IN1};
+  \draw (D.west |- 0,0.1) node[right]{\scriptsize IN2} -- ++(-0.4,0) node[ground, scale=0.6]{};
+  % Salidas
+  \draw (D.east |- 0,0.95) node[left]{\scriptsize OUT1} -- (M.west |- 0,0.95);
+  \draw (D.east |- 0,0.35) node[left]{\scriptsize OUT2} -- (M.west |- 0,0.35);
+  % Alimentacion
+  \draw (D.north) -- ++(0,0.4) coordinate(V) -- ++(0,0.1) node[above left, inner sep=1pt]{VM $=\SI{3}{V}$};
+  \draw (V) to[eC, l=\scriptsize\SI{100}{\mu F}] ++(1.9,0) node[ground, scale=0.6]{};
+  % Encoder
+  \draw[<-] (E.east |- 0,-0.85) -- node[above]{\scriptsize A (GPIO18)} (H.west |- 0,-0.85);
+  \draw[<-] (E.east |- 0,-1.25) -- node[below]{\scriptsize B (GPIO19)} (H.west |- 0,-1.25);
+  \draw (H.east) -- ++(0.2,0) node[right, align=left, inner sep=1pt]{\scriptsize VCC:\\\scriptsize\SI{3.3}{V}};
+\end{tikzpicture}
+\caption{Conexión del motor. OUT1 va al cable rojo y OUT2 al blanco. Del encoder, el negro va a \SI{3.3}{V}, el azul a GND, el amarillo a GPIO18 y el verde a GPIO19. Todas las tierras son comunes. nSLEEP debe quedar en alto: se verifica en el módulo y, si no tiene resistencia de polarización, se conecta a \SI{3.3}{V}.}
+\label{fig:motor}
+\end{figure}
+
+\paragraph{Corriente.} La ficha indica una corriente de bloqueo de \SI{0.2}{A} a \SI{3}{V}~\cite{motor}, es decir, $R_a\approx\SI{15}{\Omega}$, muy por debajo de los \SI{1.5}{A} RMS del driver. Se confirmará midiendo $R_a$. El canal de \SI{3}{V} se limita a \SI{0.5}{A}.
+
+\paragraph{Resolución de la velocidad.} El encoder da 7 pulsos por vuelta del motor~\cite{motor}. Contando los cuatro flancos y con $r=10$, $N_{pulsos/vuelta}=4\times7\times10=280$ cuentas por vuelta del eje de salida. La ficha indica 10:1 en la descripción y 100:1 en la referencia del producto. El valor coherente es 10:1, porque las versiones de \SI{250}{RPM} y \SI{150}{RPM}, con 30:1 y 50:1, también dan \SI{7500}{RPM} en el motor; se confirmará en el procedimiento. Así, con $\Delta t=\SI{50}{ms}$,
+\begin{equation}
+\Delta\mathrm{RPM}=\frac{60}{N_{pulsos/vuelta}\,\Delta t}\approx\SI{4.3}{RPM},
+\end{equation}
+frente a \SI{17}{RPM} si se contara un solo flanco de un canal. Por eso no se reduce $T_s$: con \SI{20}{ms}, la resolución sería de \SI{10.7}{RPM}. A \SI{750}{RPM} llegan \SI{3.5}{kHz} de cuentas, muy cómodos para PCNT.
+
+\paragraph{Capacitor de VM.} Se coloca \SI{100}{\mu F} junto al módulo para absorber los picos de corriente del motor, según la recomendación de capacitancia local del fabricante~\cite{drv8833}. Aquí es más importante, porque \SI{3}{V} está cerca del mínimo de \SI{2.7}{V} del driver, y una caída en los cables activaría su bloqueo por bajo voltaje.
+
+\subsection{Simulación de los lazos de control}
+\label{sec:simpid}
+Se simularon los dos lazos en Python para verificar que la estructura funciona antes del montaje. \textbf{Los parámetros de las plantas son supuestos} (Tabla~\ref{tab:plantas}), porque aún no hay mediciones: las ganancias son un punto de partida y no un resultado final. La simulación incluye la saturación, el retardo, el anti-windup, ruido de $\SI{0.03}{^\circ C}$ en la temperatura y la cuantización del encoder. El retardo térmico tiene en cuenta la masa del encapsulado TO-92 del LM35.
+
+\begin{table}[H]
+\centering
+\caption{Parámetros supuestos y ganancias iniciales (Ec.~\ref{eq:simc}).}
+\label{tab:plantas}
+\small
+\begin{tabularx}{\linewidth}{L c c}
+\toprule
+\encabezado Parámetro & Temperatura & Motor \\
+\midrule
+Ganancia $K$ & \SI{1.2}{^\circ C/\%} & \SI{8.3}{RPM/\%} \\
+Constante de tiempo $\tau$ & \SI{150}{s} & \SI{0.02}{s} \\
+Retardo $\theta$ & \SI{10}{s} & \SI{0.075}{s} \\
+Otros & $T_{amb}=\SI{22}{^\circ C}$ & Zona muerta de \SI{10}{\%} \\
+Período $T_s$ / $\tau_c$ & \SI{1}{s} / \SI{20}{s} & \SI{50}{ms} / \SI{0.15}{s} \\
+\midrule
+$K_p$ & \SI{4.17}{\%/^\circ C} & \SI{0.011}{\%/RPM} \\
+$K_i$ & \SI{0.035}{\%/(^\circ C\cdot s)} & \SI{0.53}{\%/(RPM\cdot s)} \\
+$K_d$ & \SI{20.8}{\%\cdot s/^\circ C} & \SI{0.0004}{\%\cdot s/RPM} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+\begin{table}[H]
+\centering
+\caption{Métricas simuladas del primer escalón (de \SI{22}{^\circ C} a \SI{33}{^\circ C}, y de 0 a \SI{400}{RPM}). $t_s$ es el tiempo de establecimiento a $\pm\SI{0.5}{^\circ C}$ y $\pm\SI{10}{RPM}$.}
+\label{tab:metricas}
+\small
+\begin{tabular}{llccc}
+\toprule
+\encabezado Lazo & Control & $t_s$ & $M_p$ (\%) & $e_{ss}$ \\
+\midrule
+Temp. & P & -- & 0 & \SI{1.83}{^\circ C} \\
+ & PI & \SI{83}{s} & 0.1 & $<\SI{0.01}{^\circ C}$ \\
+ & PID & \SI{80}{s} & 0.9 & $<\SI{0.01}{^\circ C}$ \\
+\midrule
+Motor & P & -- & 0 & \SI{400}{RPM} \\
+ & PI & \SI{0.65}{s} & 3.2 & \SI{0.2}{RPM} \\
+ & PID & \SI{0.70}{s} & 3.9 & \SI{0.1}{RPM} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Según la Fig.~\ref{fig:simpid} y la Tabla~\ref{tab:metricas}:
+\begin{itemize}
+\item Sin acción integral queda un error estacionario grande. En el motor es total: con el $K_p$ de SIMC, la salida inicial es de \SI{4.3}{\%}, menor que la zona muerta, y el motor no arranca. Para probar el control P en el laboratorio se necesitará un $K_p$ mucho mayor.
+\item La acción integral elimina el error en ambas plantas. En el motor, el sobreimpulso viene de la integral que se acumula mientras $D$ cruza la zona muerta.
+\item Con estas plantas, el término derivativo no mejora la respuesta. Su efecto se verificará en el laboratorio, y se iniciará con PI antes de agregar $K_d$.
+\item El lazo térmico en equilibrio a \SI{33}{^\circ C} necesita solo $D\approx\SI{9}{\%}$, de modo que el límite de \SI{40}{\%} no restringe el rango de referencias, solo la velocidad de calentamiento inicial.
+\end{itemize}
+
+\newpage
+% ===========================================================================
+\section{Elementos a utilizar}
+% ===========================================================================
+\begin{table}[H]
+\centering
+\caption{Lista de elementos. Los marcados con $^*$ ya se tienen de la práctica 1 o son del laboratorio.}
+\label{tab:bom}
+\footnotesize
+\begin{tabularx}{\linewidth}{c >{\raggedright\arraybackslash}p{2.45cm} L}
+\toprule
+\encabezado Cant. & Elemento & Características \\
+\midrule
+1 & Tarjeta ESP32$^*$ & ADC de 12 bits, LEDC, PCNT, lógica de \SI{3.3}{V}~\cite{esp32ds} \\
+1 & TIP120 & Darlington NPN, \SI{60}{V}, \SI{5}{A}, TO-220~\cite{tip122} \\
+1 & Resistencia de potencia & \SI{22}{\Omega}, \SI{3}{W} \\
+1 & Sensor LM35 & TO-92, \SI{10}{mV/^\circ C}, de \SI{4}{V} a \SI{30}{V}~\cite{lm35} \\
+1 & Micromotorreductor JGA12-N20 & \SI{3}{V}, \SI{750}{RPM}, 10:1, encoder Hall de 7 pulsos por vuelta~\cite{motor} \\
+1 & Módulo DRV8833 & \SI{2.7}{V} a \SI{10.8}{V}, \SI{1.5}{A} RMS~\cite{drv8833} \\
+\midrule
+1 & Resistor $R_b$$^*$ & \SI{1}{\kohm}, \SI{1/4}{W} \\
+1 & Resistor $R_f$$^*$ & \SI{2.2}{\kohm}, \SI{1/4}{W} \\
+1 & Capacitor $C$$^*$ & \SI{100}{nF} cerámico \\
+1 & Capacitor de VM$^*$ & \SI{100}{\mu F}, \SI{25}{V}, electrolítico \\
+\midrule
+1 & Fuente de laboratorio de dos canales$^*$ & \SI{8}{V} y \SI{3}{V}, con límite de \SI{0.5}{A} en cada uno \\
+1 & Pasta térmica y cinta$^*$ & Contacto del LM35 con $R_H$ \\
+1 & Protoboard, cables y USB$^*$ & Montaje y comunicación serial \\
+1 & Multímetro y termómetro$^*$ & Medir $R_a$, identificar los cables del encoder y verificar el LM35 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\small
+\bibliographystyle{unsrt}
+\bibliography{referencias}
+
+\end{document}

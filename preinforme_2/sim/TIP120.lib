@@ -1,0 +1,13 @@
+* Modelo ajustado del TIP120 (no es del fabricante). La hoja de datos es comun a TIP120, TIP121 y TIP122: solo cambia VCEO. Darlington con los resistores
+* R1 = 8 k y R2 = 120 ohm del esquema equivalente de la hoja de datos y el diodo
+* interno C-E. Parametros ajustados a las Figs. 9 y 11 de la hoja de datos de onsemi.
+.subckt TIP120 C B E
+Q1 C B M QDRV
+Q2 C M E QOUT
+R1 B M 8k
+R2 M E 120
+D1 E C DBC
+.model QDRV NPN(Is=6e-14 BF=120 Vaf=150 Rb=20 Rc=2 Cje=30p Cjc=20p Tf=20n Tr=200n)
+.model QOUT NPN(Is=3.5e-12 BF=55 Vaf=150 Ikf=6 Rb=2 Rc=0.11 Re=0.02 Cje=400p Cjc=150p Tf=50n Tr=1u)
+.model DBC D(Is=1e-12 Rs=0.05 Cjo=100p)
+.ends TIP120

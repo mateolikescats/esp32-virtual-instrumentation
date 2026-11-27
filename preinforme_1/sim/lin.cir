@@ -1,0 +1,12 @@
+* Linealidad del enlace LED IR -> LTR-3208E (d = 3 cm, R4 = 680 ohm)
+.param S=2 ke=1 d=3 BFpt=400
+IF 0 a 10m
+VCC vcc 0 5
+D1 a 0 LEDIR
+B2 vcc bpt I=I(D1)*S*ke/(d*d)/BFpt
+Q2 vcc bpt pe 0 LTR3208E
+R4 pe 0 680
+.model LEDIR D(Is=2.9p N=2 Rs=1.46 Cjo=20p)
+.model LTR3208E NPN(Is=1e-14 BF=400 Vaf=100 Ikf=100m Cjc=10p Cje=10p Tf=5n)
+.dc IF 0 60m 0.25m
+.end

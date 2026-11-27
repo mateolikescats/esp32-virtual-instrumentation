@@ -1,0 +1,22 @@
+* LM35 a 33 C con filtro RC. Compara retorno comun de tierra con el calefactor frente a retornos separados
+.include TIP120.lib
+.param A=3.3 f=15 D=0.5 Rg=50m
+Vpwm pwm 0 PULSE(0 {A} 0 1u 1u {D/f} {1/f})
+Rb pwm b 1k
+XQ1 c b gs TIP120
+RH v2 c 22
+V2 v2 0 8
+Rgnd gs 0 {Rg}
+* Tierra comun: el LM35 queda referido al nodo del emisor
+B1 s1 gs V=0.33
+Rf1 s1 adc1 2.2k
+C1 adc1 0 100n
+* Retornos separados: el LM35 queda referido a la tierra del ESP32
+B2 s2 0 V=0.33
+Rf2 s2 adc2 2.2k
+C2 adc2 0 100n
+.tran 0 {5/f} 0 20u uic
+.meas tran adc1_avg AVG V(adc1) FROM {1/f} TO {5/f}
+.meas tran adc2_avg AVG V(adc2) FROM {1/f} TO {5/f}
+.meas tran adc1_max MAX V(adc1) FROM {1/f} TO {5/f}
+.end

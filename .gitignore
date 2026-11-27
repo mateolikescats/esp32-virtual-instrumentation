@@ -1,0 +1,32 @@
+# Only the five course projects are tracked; everything else in this folder stays local
+/*
+!/.gitignore
+!/README.md
+!/practica1_esp32/
+!/practica2_esp32/
+!/practica3_FSM/
+!/preinforme_1/
+!/preinforme_2/
+
+# Build output, environments and editor caches
+.pio/
+.venv/
+.cache/
+__pycache__/
+compile_commands.json
+
+# LTspice simulation output (regenerated from the .cir/.asc netlists)
+*.raw
+*.db
+
+# LaTeX intermediate files
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+
+# Course handout (not my work)
+/preinforme_2/MarcoPractica_2.pdf
